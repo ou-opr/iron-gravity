@@ -15,7 +15,7 @@ iframe{width:1100px;height:600px;border:1px solid #333;margin:8px 0;opacity:.25}
    它会在 iframe 里加载真实页面、模拟真实点击，并把 PASS/FAIL 结果写进本页 DOM，
    便于用 `chrome --headless --dump-dom` 一次性读取结果。
    为了可以重复运行，先清掉本站自己的存储键（不会动其他数据）。 */
-["ig_log_sessions", "ig_fav_exercises", "ig_fav_creators", "ig_nutrition_target", "ig_body", "ig_theme", "ig_custom_plans"].forEach(function (k) {
+["ig_log_sessions", "ig_fav_exercises", "ig_fav_creators", "ig_nutrition_target", "ig_body", "ig_theme", "ig_custom_plans", "ig_log_draft", "ig_log_last_export", "ig_rest_sec"].forEach(function (k) {
   try { localStorage.removeItem(k); } catch (e) {}
 });
 
@@ -26,12 +26,28 @@ function report() {
   document.getElementById("out").textContent = log.join("\n") + "\n\n===== 合计 " + log.length + " 项，失败 " + fail + " 项 =====";
 }
 function tryStep(name, fn) { try { fn(); } catch (e) { step(name, false, "异常: " + e.message); } }
+function failRun(where, msg) {
+  step("未捕获异常 · " + where, false, msg);
+  report();
+}
+window.addEventListener("error", function (e) { failRun("冒烟宿主", e.message + " @" + (e.filename || "").split("/").pop() + ":" + e.lineno); });
 
-function loadPage(url, cb) {
+function loadPage(url, cb, width) {
   var old = document.getElementById("f");
   var nf = document.createElement("iframe");
   nf.id = "f"; nf.src = url;
-  nf.onload = function () { setTimeout(function () { cb(nf.contentWindow, nf.contentDocument); }, 900); };
+  if (width) nf.style.width = width + "px";
+  nf.onload = function () {
+    try {
+      nf.contentWindow.addEventListener("error", function (ev) {
+        failRun("iframe " + url, ev.message + " @" + (ev.filename || "").split("/").pop() + ":" + ev.lineno);
+      });
+    } catch (e) { /* 跨域时忽略 */ }
+    setTimeout(function () {
+      try { cb(nf.contentWindow, nf.contentDocument); }
+      catch (e) { failRun("回调 " + url, e.message); }
+    }, 900);
+  };
   old.parentNode.replaceChild(nf, old);
 }
 
@@ -51,6 +67,26 @@ function testLog() {
     step("无历史显示「首次」建议", !!$(".lgitem .sugbar") && $(".lgitem .sugbar").textContent.indexOf("首次") > -1, $(".lgitem .sugbar") ? $(".lgitem .sugbar").textContent.replace(/\s+/g, " ").slice(0, 50) : "无");
     step("计划下拉 6 项", $("#lgPlan") && $("#lgPlan").options.length === 6, $("#lgPlan") ? $("#lgPlan").options.length + " 项" : "无");
     step("历史初始为空态", $("#lgHistory") && $("#lgHistory").textContent.indexOf("还没有记录") > -1);
+    /* v1.3 新增：组内控件点一下就会误开动作弹窗——这是 v1.2 及以前最影响记录的手感缺陷 */
+    tryStep("组内点击不误开动作弹窗", function () {
+      var box = $(".lgitem");
+      var ov = d.getElementById("overlay");
+      box.querySelector(".w").click();
+      step("点重量输入框不弹动作详情", !ov || !ov.classList.contains("open"), ov ? "open=" + ov.classList.contains("open") : "无弹窗");
+      var doneBtn = box.querySelector(".done");
+      doneBtn.click();
+      step("点完成按钮只勾选、不弹窗", doneBtn.classList.contains("on") && (!ov || !ov.classList.contains("open")), "done=" + doneBtn.classList.contains("on"));
+      doneBtn.click();
+      box.querySelector(".addset").click();
+      var rows = box.querySelectorAll(".setrow");
+      var before = rows.length;
+      rows[before - 1].querySelector(".del").click();
+      step("点删除组只删本行、不弹窗", box.querySelectorAll(".setrow").length === before - 1 && (!ov || !ov.classList.contains("open")), box.querySelectorAll(".setrow").length + " 行");
+      box.querySelector("[data-ex]").click();
+      ov = d.getElementById("overlay");
+      step("「看要点」仍能打开动作详情", !!ov && ov.classList.contains("open"), ov ? "open=" + ov.classList.contains("open") : "无弹窗");
+      if (ov && ov.querySelector(".x")) ov.querySelector(".x").click();
+    });
     tryStep("填写并保存一次训练", function () {
       var box = $(".lgitem");
       var wi = box.querySelector(".w"), ri = box.querySelector(".r");
@@ -95,9 +131,13 @@ function testLog() {
       if (chips.length) {
         chips[0].click();
         step("选 60 秒后显示 1:00", $("#restTime").textContent === "1:00", $("#restTime").textContent);
+        step("休息档位写入 localStorage", w.localStorage.getItem("ig_rest_sec") === "60", w.localStorage.getItem("ig_rest_sec") || "无");
         $("#restStart").click();
         step("开始后按钮变「停止」", $("#restStart").textContent === "停止", $("#restStart").textContent);
-        $("#restStart").click();
+        step("休息浮窗出现并显示倒计时", !$("#restDock").hidden && $("#restDockTime").textContent === "1:00", $("#restDockTime").textContent);
+        step("标签页标题显示休息倒计时", d.title.indexOf("组间休息") > -1, d.title);
+        $("#restDockStop").click();
+        step("浮窗停止后隐藏、标题恢复", $("#restDock").hidden && d.title.indexOf("组间休息") < 0, d.title);
         step("停止后恢复「开始」", $("#restStart").textContent === "开始", $("#restStart").textContent);
       }
     });
@@ -126,6 +166,7 @@ function testLog() {
       w.URL.createObjectURL = function () { return "blob:x"; };
       w.HTMLAnchorElement.prototype.click = function () {};
       w.localStorage.setItem("ig_custom_plans", JSON.stringify([{ id: "my-smoke", name: "副本", schedule: [] }]));
+      step("未备份时给出提醒", $("#lgBackupState").classList.contains("warnbox") && $("#lgBackupState").textContent.indexOf("还没导出") > -1, $("#lgBackupState").textContent.replace(/\s+/g, " ").slice(0, 44));
       $("#lgExport").click();
       w.Blob = OB; w.URL.createObjectURL = oldCreate; w.HTMLAnchorElement.prototype.click = oldClick;
       var js = {};
@@ -133,6 +174,7 @@ function testLog() {
       step("导出备份含自定义课表与体测",
         !!(js.customs && js.customs.length) && !!(js.body && js.body.length),
         "键：" + Object.keys(js).join(","));
+      step("导出后记录备份时间、取消警告", !$("#lgBackupState").classList.contains("warnbox") && $("#lgBackupState").textContent.indexOf("上次备份") > -1, $("#lgBackupState").textContent.replace(/\s+/g, " ").slice(0, 44));
       w.localStorage.removeItem("ig_custom_plans");
       /* 2) 清空后容量图与月历必须同步清空（alert/confirm 都要先接管，否则无头浏览器会挂在对话框上） */
       var oc = w.confirm, oa = w.alert;
@@ -142,10 +184,86 @@ function testLog() {
       w.confirm = oc; w.alert = oa;
       var rows = $$("#wkVol .wkrow").length, lit = $$("#calGrid .d.has").length;
       step("清空后容量图与月历不残留", rows === 0 && lit === 0, "wkrow=" + rows + " lit=" + lit);
+      step("清空后表单与草稿同时重置", $$(".setrow").length === $$(".lgitem").length * 3 && !w.localStorage.getItem("ig_log_draft"), "rows=" + $$(".setrow").length);
       /* 还原训练记录：后续 plans 页的打卡断言依赖这 2 条数据 */
       if (before) w.localStorage.setItem("ig_log_sessions", before);
     });
-    testExercises();
+    /* v1.3 新增：草稿 → 深链优先级 → 恢复 / 丢弃 → 计划外动作 → 历史编辑 */
+    tryStep("草稿自动保存", function () {
+      var box = $(".lgitem");
+      box.querySelector(".w").value = "42";
+      box.querySelector(".r").value = "7";
+      box.querySelector(".w").dispatchEvent(new w.Event("input", { bubbles: true }));
+      var raw = w.localStorage.getItem("ig_log_draft") || "";
+      step("输入后自动写入草稿", raw.indexOf("42") > -1, raw.length + " 字符");
+      step("表单下方显示草稿时间", $("#lgDraftState").textContent.indexOf("草稿已自动保存") > -1, $("#lgDraftState").textContent);
+    });
+    loadPage("../log.html?plan=strength-5x5&day=1", function (wDL, dDL) {
+      var $d = function (s) { return dDL.querySelector(s); };
+      step("?day= 深链选中训练日", $d("#lgPlan").value === "strength-5x5" && $d("#lgDay").selectedIndex === 1, "plan=" + $d("#lgPlan").value + " day=" + $d("#lgDay").selectedIndex);
+      step("深链动作与训练日一致（训练 B 从深蹲开始）", !!$d(".lgitem") && $d(".lgitem").getAttribute("data-lgex") === "squat", $d(".lgitem") ? $d(".lgitem").getAttribute("data-lgex") : "无");
+      step("深链优先于草稿（不被旧数值覆盖）", $d(".lgitem .setrow .w").value === "", "实际「" + $d(".lgitem .setrow .w").value + "」");
+      step("深链不会删掉草稿", (wDL.localStorage.getItem("ig_log_draft") || "").indexOf("42") > -1);
+      loadPage("../log.html", function (w2, d2) {
+        var $2 = function (s) { return d2.querySelector(s); };
+        var $$2 = function (s) { return Array.prototype.slice.call(d2.querySelectorAll(s)); };
+        step("刷新后恢复草稿数值", $2(".lgitem .setrow .w").value === "42" && $2(".lgitem .setrow .r").value === "7", $2(".lgitem .setrow .w").value + "×" + $2(".lgitem .setrow .r").value);
+        step("恢复草稿有提示与丢弃按钮", !$2("#lgDraftBar").hidden && !!$2("#lgDraftDiscard"), $2("#lgDraftBar").textContent.replace(/\s+/g, " ").slice(0, 40));
+        $2("#lgDraftDiscard").click();
+        step("丢弃草稿后表单清空且草稿删除", $2(".lgitem .setrow .w").value === "" && !w2.localStorage.getItem("ig_log_draft"), "w=「" + $2(".lgitem .setrow .w").value + "」");
+        tryStep("计划外动作（搜索 / 加入 / 保留已填数值 / 移除）", function () {
+          var planN = $$2(".lgitem").length;
+          var firstW = $2(".lgitem .setrow .w");
+          firstW.value = "55"; $2(".lgitem .setrow .r").value = "5";
+          firstW.dispatchEvent(new w2.Event("input", { bubbles: true }));
+          $2("#lgAddToggle").click();
+          step("添加面板展开", !$2("#lgAddPanel").hidden && $2("#lgAddToggle").getAttribute("aria-expanded") === "true", "expanded=" + $2("#lgAddToggle").getAttribute("aria-expanded"));
+          var q = $2("#lgAddQ");
+          q.value = "弯举";
+          q.dispatchEvent(new w2.Event("input", { bubbles: true }));
+          var hits = $$2("#lgAddList .addex");
+          step("搜索命中弯举", hits.length > 0, hits.length + " 个结果");
+          if (hits.length) hits[0].click();
+          var extra = $2(".lgitem[data-extra]");
+          step("加入后多出一个计划外动作块", $$2(".lgitem").length === planN + 1 && !!extra, $$2(".lgitem").length + " 个动作块");
+          step("计划外块有标记与参考组次", !!extra && extra.textContent.indexOf("计划外") > -1 && extra.textContent.indexOf("参考") > -1, extra ? extra.textContent.replace(/\s+/g, " ").slice(0, 42) : "无");
+          step("加入动作不丢已填组次", $2(".lgitem .setrow .w").value === "55", "实际「" + $2(".lgitem .setrow .w").value + "」");
+          if (extra) {
+            var ew = extra.querySelector(".w"), er = extra.querySelector(".r");
+            ew.value = "10"; er.value = "10";
+            ew.dispatchEvent(new w2.Event("input", { bubbles: true }));
+            var oc2 = w2.confirm;
+            w2.confirm = function () { return true; };
+            extra.querySelector(".rmex").click();
+            w2.confirm = oc2;
+          }
+          step("移除计划外动作后恢复原动作数", $$2(".lgitem").length === planN && $$2(".lgitem[data-extra]").length === 0, $$2(".lgitem").length + " 个动作块");
+          $2("#lgReset").click();
+          step("清空表单同时删除草稿", $2(".lgitem .setrow .w").value === "" && !w2.localStorage.getItem("ig_log_draft"), "w=「" + $2(".lgitem .setrow .w").value + "」");
+        });
+        tryStep("历史记录编辑与取消", function () {
+          var editBtns = $$2("#lgHistory [data-edit]");
+          step("历史记录提供编辑入口", editBtns.length === 2, editBtns.length + " 个");
+          /* 第 2 条是 60×10；改成 55×10（不刷新 65×8 的 PR，后续趋势断言仍可复用） */
+          if (editBtns.length) editBtns[1].click();
+          step("编辑模式提示与保存按钮切换", !$2("#lgEditBar").hidden && $2("#lgSave").textContent === "保存修改", $2("#lgSave").textContent);
+          step("编辑时载入原组次（60×10）", $2(".lgitem .setrow .w").value === "60" && $2(".lgitem .setrow .r").value === "10", $2(".lgitem .setrow .w").value + "×" + $2(".lgitem .setrow .r").value);
+          var eW = $2(".lgitem .setrow .w");
+          eW.value = "55";
+          eW.dispatchEvent(new w2.Event("input", { bubbles: true }));
+          $2("#lgSave").click();
+          step("保存修改不新增记录", $$2(".hist").length === 2, $$2(".hist").length + " 条");
+          step("修改写回 localStorage 且历史同步", (w2.localStorage.getItem("ig_log_sessions") || "").indexOf('"w":55') > -1 && $2("#lgHistory").textContent.indexOf("55×10") > -1, $2("#lgHistory").textContent.replace(/\s+/g, " ").slice(0, 44));
+          step("保存后退出编辑模式", $2("#lgEditBar").hidden && $2("#lgSave").textContent === "保存这次训练", $2("#lgSave").textContent);
+          var beforeCancel = w2.localStorage.getItem("ig_log_sessions");
+          $$2("#lgHistory [data-edit]")[0].click();
+          step("取消前进入编辑态", !$2("#lgEditBar").hidden);
+          if ($2("#lgEditCancel")) $2("#lgEditCancel").click();
+          step("取消编辑不改数据并退出", $2("#lgEditBar").hidden && w2.localStorage.getItem("ig_log_sessions") === beforeCancel, $2("#lgSave").textContent);
+        });
+        testExercises();
+      });
+    });
   });
 }
 
@@ -241,6 +359,12 @@ function testPlans() {
         step("克隆出我的课表（标签变 7）", $$2("#planTabs .chip").length === 7, $$2("#planTabs .chip").length + " 项");
         step("自定义视图带「我的课表」标记", $q("#planBody").textContent.indexOf("我的课表") > -1);
         step("组次可就地编辑（data-edi 锚点）", $$2("#planBody [data-edi]").length > 0, $$2("#planBody [data-edi]").length + " 处");
+        /* v1.3 修复：自定义课表的 ✕ 曾带 data-ex，删除动作会同时弹出动作详情 */
+        var delItem = $$2('#planBody [data-planact="delitem"]')[0];
+        var beforeItems = $$2('#planBody [data-planact="delitem"]').length;
+        if (delItem) delItem.click();
+        var ovP = d2.getElementById("overlay");
+        step("课表内删除动作不误开弹窗", $$2('#planBody [data-planact="delitem"]').length === beforeItems - 1 && (!ovP || !ovP.classList.contains("open")), "剩余 " + $$2('#planBody [data-planact="delitem"]').length + " / 原 " + beforeItems);
         $$2('#planBody [data-planact="delplan"]')[0].click();
         step("删除后回到 6 项且无残留", $$2("#planTabs .chip").length === 6 && (w2.localStorage.getItem("ig_custom_plans") || "[]").indexOf("my-") < 0, $$2("#planTabs .chip").length + " 项");
       } catch (err) { step("我的课表流程", false, "异常: " + err.message); }
@@ -349,14 +473,14 @@ function testTrend() {
     });
     loadPage("../log.html", function (w2, d2) {
       var $2 = function (s) { return d2.querySelector(s); };
-      var bench = $2('.lgitem[data-ex="db-bench"]');
+      var bench = $2('.lgitem[data-lgex="db-bench"]');
       var sg2 = bench && bench.querySelector(".sugbar");
       step("减载建议出现（40 连续两次 ×6 < 8）", !!sg2 && sg2.textContent.indexOf("减到") > -1, sg2 ? sg2.textContent.replace(/\s+/g, " ").slice(0, 66) : "无");
       var btn2 = bench && bench.querySelector(".sugfill");
       step("减载重量 35（40×0.9 取 2.5kg 档）", !!btn2 && btn2.getAttribute("data-w") === "35", btn2 ? "data-w=" + btn2.getAttribute("data-w") : "无按钮");
       if (btn2) {
         btn2.click();
-        step("填入减载重量（35）", $2('.lgitem[data-ex="db-bench"] .setrow .w').value === "35", "实际「" + $2('.lgitem[data-ex="db-bench"] .setrow .w').value + "」");
+        step("填入减载重量（35）", $2('.lgitem[data-lgex="db-bench"] .setrow .w').value === "35", "实际「" + $2('.lgitem[data-lgex="db-bench"] .setrow .w').value + "」");
       }
       testDetail();
     });
@@ -446,7 +570,7 @@ function testDetail() {
                             step("v12：详情页副标题 aria-live", !!sub && sub.getAttribute("aria-live") === "polite", "");
                             var tb2 = dD.getElementById("themeBtn");
                             step("v12：详情页主题按钮 aria-pressed", !!tb2 && tb2.getAttribute("aria-pressed") !== null, "");
-                            report();
+                            testMobileOverflow();
                           });
                         });
                       });
@@ -460,6 +584,18 @@ function testDetail() {
       });
     });
   });
+}
+
+/* v1.3：窄屏横向溢出——日志页 8 周柱状图曾把 390px 视口撑到 434px */
+function testMobileOverflow() {
+  loadPage("../log.html", function (w, d) {
+    var vw = d.documentElement.clientWidth, sw = d.documentElement.scrollWidth;
+    step("390px 视口无横向溢出", sw <= vw, "scrollWidth=" + sw + " clientWidth=" + vw);
+    var bar = d.querySelector("#wkVol .wkbar");
+    var bw = bar ? bar.getBoundingClientRect().width : 0;
+    step("窄屏柱宽自适应（0 < 宽 < 30）", bw > 0 && bw < 30, bw ? bw.toFixed(1) + "px" : "无柱状图");
+    report();
+  }, 390);
 }
 </script>
 </body>

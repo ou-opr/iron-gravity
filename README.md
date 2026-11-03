@@ -14,7 +14,7 @@
   <img src="docs/screenshots/v16-evidence.webp" width="72%" alt="证据与来源：主张 × 文献 × 证据等级">
 </p>
 
-> 由 Hermes 于 2026-10-15 起自主调研、搭建并持续迭代（v1 → v17）。
+> 由 Hermes 于 2026-10-15 起自主调研、搭建并持续迭代（当前 **v1.3.0**）。
 > 全量文件索引见 [docs/INDEX.md](docs/INDEX.md)，评审修复台账见 [docs/REVIEW-FIXES.md](docs/REVIEW-FIXES.md)，调研与方案见 [docs/PLAN.md](docs/PLAN.md)。
 
 ## 怎么打开
@@ -34,7 +34,7 @@
 | `plans.html` | 6 套训练计划 + 「我的课表」克隆编辑器 + 打卡条 + 打印 | `#<plan-id>` |
 | `nutrition.html` | TDEE 计算器、宏量分配、30 种食物速查、一日食谱生成器、补剂证据等级 | — |
 | `videos.html` | 四平台创作者精选（B站站内播放，其余只链不搬） | — |
-| `log.html` | 训练日志：逐组记录（**自动提示上次重量、一键沿用、渐进超负荷与减载建议**）、1RM 估算、**组间休息计时器**、周容量核算（按主目标肌群）、**个人纪录面板**、体测、月历、趋势图、打印周报、JSON 备份（含自定义课表与体测） | `?plan=&day=` |
+| `log.html` | 训练日志：逐组记录（**自动提示上次重量、一键沿用、渐进超负荷与减载建议**）、**草稿自动保存、计划外动作、历史可编辑/删除**、1RM 估算、**组间休息浮窗**、周容量核算（按主目标肌群）、**个人纪录面板**、体测、月历、趋势图、打印周报、JSON 备份与备份新鲜度提示（含自定义课表与体测） | `?plan=&day=` |
 | `glossary.html` | 31 条术语（7 类筛选）+ 12 条新手 FAQ | — |
 | `evidence.html` | **证据与来源**：8 条关键主张 × 11 篇文献（PMID 可点开核对）、A/B/C 证据等级口径、明确列出「哪些内容不是循证的」 | `#claim-volume` 等锚点 |
 | `detail.html` | 动作独立详情页：说明牌图示、要点/错误/组次、**注意人群 / 退阶路径 / 教学视频（60/60 全覆盖）**、替代动作、同肌群推荐、导出 SVG | `?id=`、`?panel=atlas\|part`、`?placard=0`、`?wipe=1` |
@@ -63,7 +63,7 @@
 
 ## 隐私
 
-所有个人数据（训练日志、收藏、饮食目标、体测、自定义课表、主题）**只存在你自己的浏览器 localStorage**，不上传任何服务器。
+所有个人数据（训练日志、未保存草稿、收藏、饮食目标、体测、自定义课表、主题与休息档位）**只存在你自己的浏览器 localStorage**，不上传任何服务器。
 「导出 JSON 备份」会打包 **训练记录 + 收藏 + 饮食目标 + 自定义课表 + 体测记录**（旧版备份只有前四项，导入仍向后兼容）。
 `file://` 下若浏览器禁用本地存储，页面顶部会提示改用 `serve.cmd`。
 
@@ -103,7 +103,7 @@ D:\健身\iron gravity\
 ├─ tools/                             # 全部为「可复跑」脚本，不参与站点加载
 │  ├─ check-all.mjs                   # 一键回归（纯 Node，跨平台；不依赖 bash / Python）
 │  ├─ build-pages.mjs                 # 构建层：nav/head/footer 同步进 10 页（幂等，--check 供 CI）
-│  ├─ smoke.html                      # 端到端冒烟（iframe 驱动真实页面，124 项断言）
+│  ├─ smoke.html                      # 端到端冒烟（iframe 驱动真实页面，162 项断言）
 │  ├─ a11y-audit.mjs / a11y-run.html  # 无障碍实测：axe-core × 10 页 WCAG 2.1 A/AA（缺库自动下载）
 │  ├─ validate.mjs                    # 数据自检（计数 + 引用完整性 + 证据/注意人群覆盖）
 │  ├─ selftest.mjs                    # 本地服务器逐页自测（18 个目标）
@@ -163,7 +163,7 @@ bash tools/check-all.sh review   # 重出图示复核图
 `check-all.mjs` 依次跑：语法（43 文件）→ 纯函数单元测试（46 项）→ 构建一致性 → 几何 → 肌群映射 → 服务器自测（18 目标）→ 数据校验 → 外链 64 条 → **媒体验证（72 条）** → 端到端冒烟 → 无障碍 axe（每页深色与浅色各跑一遍）。
 Chrome 路径自动探测（`$CHROME` → 各平台常见路径 → PATH），Windows / macOS / Linux 均可复跑；不需要 Git Bash，不需要 Python。
 
-当前基线（2026-10-24，v1.1.0）：
+当前基线（2026-11-04，v1.3.0）：
 
 ```
 ✓ 语法 43 个文件全过        ✓ 单元测试 46 项全过
@@ -171,7 +171,7 @@ Chrome 路径自动探测（`$CHROME` → 各平台常见路径 → PATH），Wi
 ✓ 服务器自测 18 目标        ✓ 数据校验（60 动作 / 8 主张 / 11 文献 / 60 注意人群 / 23 退阶 / 60 视频）
 ✓ 外链 64 · 失败 0 · 站内坏链 0（海外 CI 上 B 站会回 412 风控，单列不计失败）
 ✓ 媒体验证 72 条（视频 61 oEmbed + 文献 11 PMID）· 失败 0
-✓ 端到端冒烟 124 项，失败 0  ✓ 无障碍 axe 20 组合（10 页 × 深/浅 2 主题）violations = 0
+✓ 端到端冒烟 162 项，失败 0  ✓ 无障碍 axe 20 组合（10 页 × 深/浅 2 主题）violations = 0
 合计 11 项检查 · 失败 0 项 · 全绿
 ```
 
@@ -183,7 +183,7 @@ Chrome 路径自动探测（`$CHROME` → 各平台常见路径 → PATH），Wi
 - **给动作配肌群**：在 `assets/js/data-muscles-map.js` 的 `IG_MUSCLES_MAP` 里按解剖区 id 精确高亮；次要肌群进 `IG_MUSCLES_SEC`（会自动从目标肌群中剔除）。
 - **加/改计划**：编辑 `assets/js/data-plans-*.js`，`schedule[].items[].ex` 填动作 id。
 - **加/改视频**：编辑 `assets/js/data-videos-*.js`，B站填 `bvid` 可站内播放。
-- **改样式**：`assets/css/style.css` 单文件，按 `v2…v14` 追加块组织；配色一律走 CSS 变量（深浅双主题）。
+- **改样式**：`assets/css/style.css` 单文件，按版本追加块组织（`v2…v17` / `v1.1…v1.3`）；配色一律走 CSS 变量（深浅双主题）。
 - **周容量口径**：「近 8 周肌群容量」按**动作主目标肌群**（`IG_MUSCLES_MAP` 第一个基名）计数，不用部位——腿/背这类多关节部位会把股四+腘绳+臀合并，套「每肌群 10–20 组」阈值必然虚高。
 
 ## 部署（若要放到网上）
@@ -199,7 +199,7 @@ node tools/set-domain.mjs https://your-domain.com   # 一次性：canonical / og
 
 ## 版本与发布
 
-- 当前版本 **1.2.0**：`package.json`、`sw.js` 的 `VERSION`、git tag 三处一致。
+- 当前版本 **1.3.0**：`package.json` 与 `sw.js` 的 `VERSION` 已同步；发布时再补同名 `git tag`。
   1.0.0 之前是 5 轮内部迭代（内部计数 v14 → v18），记录留在 `CHANGELOG.md` 的「开发期迭代记录」里。
 - **日常维护流程（改哪里 → 跑什么 → 怎么发版）见 [`docs/MAINTENANCE.md`](docs/MAINTENANCE.md)。**
 - 变更记录见 [`CHANGELOG.md`](CHANGELOG.md)（按版本列「新增 / 变更 / 修复」）。

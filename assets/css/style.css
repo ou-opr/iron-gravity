@@ -889,5 +889,69 @@ body.light .foodtag.补给{color:#a83c0d}
 body.light .foodtag.乳品{color:#4a5468;background:rgba(0,0,0,.05)}
 body.light .genm > b{color:var(--acc-d)}
 
-
-
+/* ---------- v1.3：训练日志可靠性 ---------- */
+.lgactions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:6px}
+.lgactions .hint{font-size:12.5px}
+.lgitem[data-extra]{border-style:dashed;border-color:rgba(255,176,32,.32)}
+body.light .lgitem[data-extra]{border-color:rgba(185,122,0,.4)}
+.lgitem .rmex{padding:3px 10px;min-height:0;font-size:12.5px}
+.lgadd{margin:10px 0 2px}
+.lgadd-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.lgadd-head .hint{font-size:12.5px}
+.addpanel{
+  margin-top:10px;border:1px dashed var(--line);border-radius:12px;
+  padding:12px;background:var(--bg2);
+}
+.addpanel .field{margin-bottom:8px}
+.addlist{display:grid;gap:6px;max-height:270px;overflow:auto;padding-right:4px;margin-top:8px}
+.addex{
+  display:flex;align-items:center;gap:10px;width:100%;text-align:left;
+  background:var(--card);border:1px solid var(--line);border-radius:9px;
+  padding:8px 11px;color:var(--txt);font-size:13.5px;transition:.12s;
+}
+.addex:hover:not(:disabled){border-color:#39426b;transform:translateY(-1px)}
+.addex .an{font-weight:700;min-width:6.5em}
+.addex .am{color:var(--mut);font-size:12.2px;flex:1;min-width:0}
+.addex .au{color:var(--acc);font-weight:900;font-size:12.5px;white-space:nowrap}
+.addex.used{opacity:.5;cursor:default}
+.addex.used .au{color:var(--dim)}
+#lgAddCount{margin-top:8px}
+.histacts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.backupstate{margin-top:12px;font-size:12.8px;line-height:1.7}
+.backupstate.warnbox{color:var(--warn);border-left:2px solid var(--warn);padding-left:10px}
+body.light .backupstate.warnbox{color:#7a4a00}
+.restdock{
+  position:fixed;left:22px;bottom:26px;z-index:80;
+  display:flex;gap:12px;align-items:center;
+  padding:10px 14px;border-radius:14px;
+  background:rgba(20,24,36,.94);border:1px solid var(--acc);
+  box-shadow:0 12px 40px rgba(0,0,0,.5);backdrop-filter:blur(10px);
+}
+.restdock[hidden]{display:none}
+.restdock .rdk{font-size:12px;font-weight:800;letter-spacing:1px;color:var(--mut)}
+.restdock .rdt{font-size:24px;font-weight:900;color:var(--acc);font-variant-numeric:tabular-nums;line-height:1;min-width:3.2em;text-align:center}
+.restdock .btn{padding:5px 11px;min-height:0;font-size:12.5px}
+body.light .restdock{background:rgba(255,255,255,.97);box-shadow:0 12px 40px rgba(0,0,0,.18)}
+.lgitem .h > .btn:first-of-type{margin-left:auto}
+.lgitem .h > .tag{flex:0 0 auto}
+@media(max-width:640px){
+  .restdock{left:14px;bottom:20px;padding:9px 12px}
+  .restdock .rdt{font-size:21px}
+  .addex .an{min-width:0}
+  .addex .am{display:none}
+  /* 8 周柱状图原来每根 30px + 固定 70px 标签，390px 视口下把整页撑宽 44px。
+     窄屏改为弹性柱宽，标签与柱继续对齐。 */
+  .wkrow{gap:5px}
+  .wkrow .k{width:48px;font-size:11.5px;line-height:1.2}
+  .wkbar{flex:1 1 0;width:auto;min-width:0}
+  .wkbar i{width:12px;max-width:100%}
+  .wkbar em{font-size:10px}
+  .wklab{padding-left:53px;gap:5px}
+  .wklab span{flex:1 1 0;width:auto;min-width:0;font-size:9.5px;white-space:nowrap}
+}
+@media(max-width:380px){
+  .wklab span:nth-child(even){visibility:hidden}
+}
+@media print{
+  .restdock,.lgadd{display:none!important}
+}

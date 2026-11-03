@@ -1,9 +1,9 @@
 # 铁引力 IRON GRAVITY · 仓库分类索引（docs/INDEX.md）
 
-> **当前状态（1.0.0，2026-10-18）**：站点本体约 520KB（10 页 HTML + assets）；`docs/screenshots` 过程留档另计 20.8MB。
-> 回归基线（1.0.0）：`node tools/check-all.mjs` → 语法 42 ✓ / 单元测试 27 ✓ / 构建一致性 ✓ / 几何 ✓ / MAP CHECK PASS / 服务器自测 18 ✓ / 校验 ✓（60 动作·8 主张·11 文献·60 注意人群·23 退阶·60 视频）/ 外链 64·0 / **媒体验证 72 条（61 视频 oEmbed + 11 PMID）·0** / 冒烟 **112 项失败 0** / **axe 20 组合（10 页 × 深/浅）violations=0**，共 **11 项**。CI 见 `.github/workflows/verify.yml`。
+> **当前状态（1.3.0，2026-10-24）**：站点本体约 520KB（10 页 HTML + assets）；`docs/screenshots` 过程留档另计 20.8MB。
+> 回归基线（1.3.0）：`node tools/check-all.mjs` → 语法 43 ✓ / 单元测试 46 ✓ / 构建一致性 ✓ / 几何 ✓ / MAP CHECK PASS / 服务器自测 18 ✓ / 校验 ✓（60 动作·8 主张·11 文献·60 注意人群·23 退阶·60 视频）/ 外链 64·0 / **媒体验证 72 条（61 视频 oEmbed + 11 PMID）·0** / 冒烟 **162 项失败 0** / **axe 20 组合（10 页 × 深/浅）violations=0**，共 **11 项**。CI 见 `.github/workflows/verify.yml`。
 > 相关文档：根 `README.md`（怎么用/怎么维护/怎么部署）· `docs/PLAN.md`（方案与逐版自审）· `docs/REVIEW-FIXES.md`（外部评审台账）· `docs/screenshots/MANIFEST.md`（截图清单）· `docs/ATTRIBUTION.md`（许可）
-> **版本口径**：对外只发过 **1.0.0**。1.0.0 之前有 5 轮内部迭代（内部编号 v14 → v18），内容已全部并入 1.0.0；那几轮的记录见 `CHANGELOG.md` 的「开发期迭代记录」，本文档不再标注内部编号。
+> **版本口径**：对外已发布 **1.0.0 → 1.3.0**。1.0.0 之前有 5 轮内部迭代（内部编号 v14 → v18），内容已全部并入 1.0.0；那几轮的记录见 `CHANGELOG.md` 的「开发期迭代记录」，本文档不再标注内部编号。
 
 > v12 说明：外部评审修复台账见 `docs/REVIEW-FIXES.md`（P0×2 / P1×5 / P2×8 逐条核验与处理：修 13 项、评审判定有误 1 项（`.mbox.err` 实为在用）、有意保留 1 项（动态模板内联样式））；
 > 新增站点级文件 `robots.txt`、`sitemap.xml`，工具 `tools/fix-review-p2.mjs`（og/apple meta + defer + manifest 相对路径，幂等可复跑）。
@@ -63,14 +63,14 @@
 ## 七、工具 `tools/`
 | 文件 | 类别 | 说明 |
 |---|---|---|
-| **`check-all.mjs`（一键）** | **入口脚本** | `node tools/check-all.mjs` = 语法→**单元测试**→构建一致性→几何→映射→自测→校验→外链→冒烟→axe（共 10 项）；`--no-links` / `--no-a11y` 可裁剪；纯 Node，跨平台 |
+| **`check-all.mjs`（一键）** | **入口脚本** | `node tools/check-all.mjs` = 语法→**单元测试**→构建一致性→几何→映射→自测→校验→外链→冒烟→axe（共 11 项）；`--no-links` / `--no-a11y` 可裁剪；纯 Node，跨平台 |
 | `build-pages.mjs` | **构建层** | 把 `partials/*` 与 `pages.config.json` 同步进 10 页的 head/nav/footer；幂等；`--check` 供 CI |
 | `a11y-audit.mjs` / `a11y-run.html` | **无障碍实测** | axe-core 4.10.2 × 10 页 × **深/浅 2 主题** = 20 组合，WCAG 2.1 A/AA；缺 `axe.min.js` 自动下载；`--json` 出报告；输出 `themeActual` 证明主题生效 |
 | `set-domain.mjs` | **部署** | 一键替换 canonical / og:image / sitemap / robots；幂等 |
 | `lib/chrome.mjs` | 基础设施 | 跨平台 Chrome 定位 + headless DOM 导出（`$CHROME` → 常见路径 → PATH） |
 | `check-media.mjs` | **媒体验证（新增）** | `data-evidence.js` 里的链接不经过 HTML，`check-links` 扫不到：61 条视频走 YouTube oEmbed（200 = 存在且可嵌入，并比对标题）、11 篇文献走 NCBI esummary 批量核对；退出码 1 表示有链接失效 |
-| `unit-tests.mjs` | **单元测试（新增）** | `assets/js/calc.js` 的 27 项断言（BMR / 目标热量 / 宏量 / Epley 1RM / 百分比表 / 周起始跨年 / 容量口径）；`node:assert`，零框架 |
-| `validate.mjs / selftest.mjs / check-links.mjs / serve.mjs / serve.cmd / smoke.html` | **常规测试链路** | 每批必跑（冒烟**112 项**断言；外链 64 条，限流串行复核；selftest **18** 个目标） |
+| `unit-tests.mjs` | **单元测试（新增）** | `assets/js/calc.js` 的 46 项断言（BMR / 目标热量 / 宏量 / Epley 1RM / 百分比表 / 周起始跨年 / 容量口径）；`node:assert`，零框架 |
+| `validate.mjs / selftest.mjs / check-links.mjs / serve.mjs / serve.cmd / smoke.html` | **常规测试链路** | 每批必跑（冒烟**162 项**断言；外链 64 条，限流串行复核；selftest **18** 个目标） |
 | `check-all.sh` | 兼容入口 | 内部转 `node tools/check-all.mjs`；`bash tools/check-all.sh review` 仍可重出图示复核图 |
 | `audit-css-a11y.mjs` | **质量审计（新增）** | CSS 变量定义/使用一致性（防 `--fg` 类事故）、未使用类检测、逐页无障碍静态项 |
 | `fix-review-p2.mjs` / `fix-a11y-v12.mjs` | **批量修复器（v12 新增，幂等可复跑）** | 前者：og·apple meta / 外部脚本 defer / manifest 相对路径；后者：跳过链接、`#main`、图标 aria-hidden、aria-live、内联样式归一 |
