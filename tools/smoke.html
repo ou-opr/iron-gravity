@@ -451,6 +451,37 @@ function testTrend() {
       step("纪录含估算 1RM（65×8 ≈ 82.3）", $("#prPanel").textContent.indexOf("82.3") > -1, $("#prPanel").textContent.replace(/\s+/g, " ").slice(0, 70));
       step("有「看趋势」入口", !!$("#prPanel [data-prtr]"));
     });
+    /* v1.4 新增：周复盘 */
+    tryStep("本周复盘", function () {
+      var wr = $("#wkReview");
+      step("两栏渲染（本周数据 / 下一步）", !!wr && $$("#wkReview .wcard").length === 2, wr ? $$("#wkReview .wcard").length + " 栏" : "无");
+      step("显示天数 / 有效组 / 总容量", wr.textContent.indexOf("训练天数") > -1 && wr.textContent.indexOf("有效组") > -1 && wr.textContent.indexOf("总容量") > -1);
+      step("肌群分档行（<10 偏低 / 10–20 合适）", $$("#wkReview .wkmusc .mrow").length >= 1, $$("#wkReview .wkmusc .mrow").length + " 行");
+      step("给出下一步建议", $$("#wkReview .wktips li").length >= 1, $$("#wkReview .wktips li").length + " 条");
+    });
+    /* v1.4 新增：训练频率热力图 */
+    tryStep("训练频率热力图", function () {
+      var cells = $$("#heatMap .hc");
+      step("26 周 = 182 格", cells.length === 182, cells.length + " 格");
+      var lit = cells.filter(function (c) { return /\bl[1-4]\b/.test(c.className); });
+      step("有训练的日子亮起", lit.length >= 1, lit.length + " 天");
+      step("今天有描边标记", $$("#heatMap .hc.today").length === 1);
+      step("图例 5 档", $$("#heatLegend .sw").length === 5, $$("#heatLegend .sw").length + " 档");
+      step("容器带无障碍说明", ($("#heatMap").getAttribute("aria-label") || "").indexOf("近 26 周") > -1, $("#heatMap").getAttribute("aria-label"));
+    });
+    /* v1.4 新增：CSV 导出（一行一组） */
+    tryStep("CSV 导出", function () {
+      var captured = null, OB = w.Blob, oc = w.URL.createObjectURL, oclick = w.HTMLAnchorElement.prototype.click;
+      w.Blob = function (parts, o) { captured = parts && parts[0]; return new OB(parts, o); };
+      w.URL.createObjectURL = function () { return "blob:x"; };
+      w.HTMLAnchorElement.prototype.click = function () {};
+      $("#lgCsv").click();
+      w.Blob = OB; w.URL.createObjectURL = oc; w.HTMLAnchorElement.prototype.click = oclick;
+      var lines = String(captured || "").replace(/^\ufeff/, "").trim().split("\r\n");
+      step("CSV 表头正确", lines[0] === "日期,计划,训练日,动作,动作id,组号,重量kg,次数,完成,容量kg", lines[0]);
+      step("CSV 有数据行", lines.length >= 2, lines.length + " 行（含表头）");
+      step("导出后给出提示", $("#lgCsvState").textContent.indexOf("已导出") > -1, $("#lgCsvState").textContent.slice(0, 30));
+    });
     tryStep("浅色/深色切换", function () {
       var btn = $("#themeBtn");
       step("主题按钮已注入", !!btn);
@@ -495,6 +526,19 @@ function testDetail() {
     step("要点/错误列表渲染", $$("#dBody .mbox li").length >= 5, $$("#dBody .mbox li").length + " 条");
     step("替代动作链接可用", $$("#dBody a[href*='detail.html?id=']").length >= 2, $$("#dBody a[href*='detail.html?id=']").length + " 个");
     step("页面标题已更新", d.title.indexOf("杠铃卧推") > -1, d.title);
+    /* v1.4 新增：加入今天训练（写日志页同一份草稿） */
+    tryStep("加入今天训练", function () {
+      var btn = $("#addToday");
+      step("详情页有「加入今天训练」按钮", !!btn);
+      if (btn) {
+        btn.click();
+        var raw = w.localStorage.getItem("ig_log_draft") || "";
+        step("草稿里写入了该动作", raw.indexOf("bench-press") > -1, raw.length + " 字符");
+        step("按钮旁给出「去训练日志」入口", $("#addTodayState").textContent.indexOf("去训练日志") > -1, $("#addTodayState").textContent.slice(0, 40));
+        btn.click();
+        step("重复加入会提示已在草稿里", $("#addTodayState").textContent.indexOf("已在草稿") > -1, $("#addTodayState").textContent.slice(0, 30));
+      }
+    });
     loadPage("../detail.html", function (w2, d2) {
       step("无 id 时显示完整动作选择器", d2.querySelectorAll("#dBody .gl").length === 60, d2.querySelectorAll("#dBody .gl").length + " 张");
       loadPage("../detail.html?id=db-shoulder-press", function (w3, d3) {

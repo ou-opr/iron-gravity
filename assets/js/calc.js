@@ -195,6 +195,135 @@
     return Object.keys(by).map(function (k) { return by[k]; }).filter(function (r) { return r.count > 0; });
   }
 
+  /* ---- 周复盘（v1.4）----
+   * 本周 vs 上周：训练天数 / 有效组 / 总容量，以及每个肌群的组数落在循证区间的哪一档。
+   * muscleOf(exId) 由页面传入（肌群映射在 data-muscles-map.js，不塞进纯函数）；
+   * 返回 { cur, prev, deltaPct, rows, tips }，空数据也返回结构完整的对象，便于渲染端直接画。 */
+  var MUSCLE_TARGET = { low: 10, high: 20 };   /* 每肌群每周 10–20 组的循证区间 */
+
+  function weekReview(sessions, todayIso, muscleOf) {
+    var wk = weekStart(todayIso);
+    var out = {
+      cur: { days: 0, sets: 0, vol: 0, byMuscle: {} },
+      prev: { days: 0, sets: 0, vol: 0 },
+      deltaPct: null,
+      rows: [],
+      tips: []
+    };
+    if (!wk) return out;
+    var prevStart = new Date(wk); prevStart.setDate(prevStart.getDate() - 7);
+    var curKey = isoLocal(wk), prevKey = isoLocal(prevStart);
+    var seenCur = {}, seenPrev = {};
+
+    ((sessions || [])).forEach(function (s) {
+      var d = String((s && s.date) || "");
+      var st = weekStart(d);
+      if (!st) return;
+      var key = isoLocal(st);
+      var isCur = key === curKey, isPrev = key === prevKey;
+      if (!isCur && !isPrev) return;
+      var sets = 0, vol = 0, counted = false;
+      (s.entries || []).forEach(function (en) {
+        var m = muscleOf ? String(muscleOf(en.ex) || "其他") : "其他";
+        (en.sets || []).forEach(function (x) {
+          if (!isEffectiveSet(x)) return;
+          sets++;
+          vol += (+x.w || 0) * (+x.r || 0);
+          if (isCur) out.cur.byMuscle[m] = (out.cur.byMuscle[m] || 0) + 1;
+        });
+      });
+      if (!sets) return;
+      if (isCur) {
+        out.cur.sets += sets; out.cur.vol += vol;
+        seenCur[d] = 1;
+      } else {
+        out.prev.sets += sets; out.prev.vol += vol;
+        seenPrev[d] = 1;
+      }
+    });
+    out.cur.days = Object.keys(seenCur).length;
+    out.prev.days = Object.keys(seenPrev).length;
+    out.cur.vol = Math.round(out.cur.vol);
+    out.prev.vol = Math.round(out.prev.vol);
+    if (out.prev.vol > 0) {
+      out.deltaPct = Math.round((out.cur.vol - out.prev.vol) / out.prev.vol * 100);
+    }
+    Object.keys(out.cur.byMuscle).forEach(function (m) {
+      var n = out.cur.byMuscle[m];
+      out.rows.push({ muscle: m, sets: n, level: n < MUSCLE_TARGET.low ? "low" : n <= MUSCLE_TARGET.high ? "ok" : "high" });
+    });
+    out.rows.sort(function (a, b) { return b.sets - a.sets; });
+
+    /* 建议：频率 → 容量变化 → 单肌群过高/偏低（都与站内证据主张同一口径） */
+    if (out.cur.days < 2) {
+      out.tips.push("本周练了 " + out.cur.days + " 天：同一肌群每周 ≥2 次的频率更利于增长（证据等级 B），把训练拆开比一次练爆好。");
+    }
+    if (out.deltaPct !== null) {
+      if (out.deltaPct <= -25) out.tips.push("总容量比上周降了 " + Math.abs(out.deltaPct) + "%：若是计划里的减载周属正常；否则先看睡眠与吃够没有。");
+      else if (out.deltaPct >= 15) out.tips.push("总容量比上周涨了 " + out.deltaPct + "%：涨幅不错，注意别同时把强度和频率都拉满。");
+    }
+    var highs = out.rows.filter(function (r) { return r.level === "high"; });
+    var lows = out.rows.filter(function (r) { return r.level === "low"; });
+    if (highs.length) out.tips.push(highs.map(function (r) { return r.muscle; }).join("、") + " 本周超过 20 组：单肌群过高时边际收益递减，留出恢复。");
+    if (lows.length) out.tips.push(lows.map(function (r) { return r.muscle; }).join("、") + " 本周不足 10 组：想练的肌群至少安排 2 个动作、每周 2 次。");
+    if (!out.cur.days && !out.prev.days) out.tips.push("本周还没有训练记录——先记一次，复盘才有东西可看。");
+    return out;
+  }
+
+  /* ---- 训练频率热力图（v1.4）----
+   * 近 weeks 周逐日的有效组数与容量，按周一起始补齐成整周（前端按 7 列排）。
+   * 返回 [{ date, sets, vol }]，最早在前。 */
+  function activityByDay(sessions, todayIso, weeks) {
+    var n = Math.max(1, +weeks || 26);
+    var wk = weekStart(todayIso);
+    if (!wk) return [];
+    var start = new Date(wk);
+    start.setDate(start.getDate() - (n - 1) * 7);
+    var days = [], index = {};
+    for (var i = 0; i < n * 7; i++) {
+      var d = new Date(start); d.setDate(d.getDate() + i);
+      var key = isoLocal(d);
+      var rec = { date: key, sets: 0, vol: 0 };
+      days.push(rec); index[key] = rec;
+    }
+    ((sessions || [])).forEach(function (s) {
+      var rec = index[String((s && s.date) || "")];
+      if (!rec) return;
+      (s.entries || []).forEach(function (en) {
+        (en.sets || []).forEach(function (x) {
+          if (!isEffectiveSet(x)) return;
+          rec.sets++;
+          rec.vol += (+x.w || 0) * (+x.r || 0);
+        });
+      });
+    });
+    days.forEach(function (r) { r.vol = Math.round(r.vol); });
+    return days;
+  }
+
+  /* ---- CSV 导出（v1.4）----
+   * 一行一组：日期/计划/训练日/动作/动作 id/组号/重量/次数/是否打勾/该组容量。
+   * 字段按 RFC 4180 转义（含逗号、引号、换行就加引号，引号翻倍）；开头带 BOM 由调用方决定。 */
+  function csvCell(v) {
+    var s = String(v == null ? "" : v);
+    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+  function sessionsToCsv(sessions) {
+    var head = ["日期", "计划", "训练日", "动作", "动作id", "组号", "重量kg", "次数", "完成", "容量kg"];
+    var rows = [head.map(csvCell).join(",")];
+    ((sessions || [])).forEach(function (s) {
+      ((s && s.entries) || []).forEach(function (en) {
+        (en.sets || []).forEach(function (x, i) {
+          rows.push([
+            s.date || "", s.planName || s.plan || "", s.day || "", en.name || "", en.ex || "",
+            i + 1, +x.w || 0, +x.r || 0, x.done ? "1" : "", Math.round((+x.w || 0) * (+x.r || 0))
+          ].map(csvCell).join(","));
+        });
+      });
+    });
+    return rows.join("\r\n") + "\r\n";
+  }
+
   return {
     bmr: bmr,
     targetKcal: targetKcal,
@@ -209,6 +338,10 @@
     nextWeight: nextWeight,
     deloadWeight: deloadWeight,
     progression: progression,
-    personalRecords: personalRecords
+    personalRecords: personalRecords,
+    weekReview: weekReview,
+    activityByDay: activityByDay,
+    sessionsToCsv: sessionsToCsv,
+    MUSCLE_TARGET: MUSCLE_TARGET
   };
 });

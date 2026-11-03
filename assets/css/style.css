@@ -955,3 +955,58 @@ body.light .restdock{background:rgba(255,255,255,.97);box-shadow:0 12px 40px rgb
 @media print{
   .restdock,.lgadd{display:none!important}
 }
+
+/* ---------- v1.4：周复盘 + 训练频率热力图 ---------- */
+.wkreview{display:grid;grid-template-columns:1.05fr 1fr;gap:18px}
+@media (max-width:860px){.wkreview{grid-template-columns:1fr}}
+.wkreview .wcard{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 20px}
+.wkreview .wcard h3{font-size:15px;margin-bottom:12px}
+.wkstats{display:flex;gap:22px;flex-wrap:wrap}
+.wkstat{min-width:86px}
+.wkstat .k{font-size:12.5px;color:var(--mut)}
+.wkstat .v{font-size:25px;font-weight:900;line-height:1.3;font-variant-numeric:tabular-nums}
+.wkstat .v small{font-size:13px;font-weight:700;color:var(--mut);margin-left:3px}
+.wkstat .d{font-size:12px;font-weight:800;margin-top:2px}
+.wkstat .d.up{color:var(--ok)}
+.wkstat .d.down{color:var(--orange)}
+.wkstat .d.flat{color:var(--mut)}
+body.light .wkstat .d.up{color:#0d6b3f}
+body.light .wkstat .d.down{color:#b8430f}
+.wkmusc{display:flex;flex-direction:column;gap:7px;margin-top:14px}
+.wkmusc .mrow{display:flex;align-items:center;gap:9px;font-size:13px}
+.wkmusc .mrow .mn{min-width:3.4em;font-weight:700}
+.wkmusc .mrow .mbar{flex:1;height:7px;border-radius:99px;background:rgba(125,135,158,.2);overflow:hidden}
+.wkmusc .mrow .mbar i{display:block;height:100%;border-radius:99px;background:var(--acc)}
+.wkmusc .mrow.low .mbar i{background:var(--dim)}
+.wkmusc .mrow.high .mbar i{background:var(--warn)}
+.wkmusc .mrow .mv{min-width:4.8em;text-align:right;color:var(--mut);font-variant-numeric:tabular-nums;font-size:12.5px}
+.wktips{margin:14px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.wktips li{
+  list-style:none;font-size:13px;line-height:1.65;color:var(--t2);
+  padding:9px 12px;border-radius:10px;background:var(--bg2);border-left:2px solid var(--acc);
+}
+body.light .wktips li{background:var(--card2)}
+.heatmap{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,1fr);gap:3px;overflow-x:auto;padding-bottom:4px}
+.heatmap .hc{width:13px;height:13px;border-radius:3px;background:rgba(125,135,158,.14);border:1px solid transparent}
+.heatmap .hc.l1{background:rgba(198,255,61,.28)}
+.heatmap .hc.l2{background:rgba(198,255,61,.55)}
+.heatmap .hc.l3{background:rgba(198,255,61,.8)}
+.heatmap .hc.l4{background:var(--acc)}
+.heatmap .hc.today{outline:1.5px solid var(--acc);outline-offset:1px}
+.heatmap .hc.future{opacity:.35}
+body.light .heatmap .hc{background:rgba(87,98,122,.14)}
+body.light .heatmap .hc.l1{background:rgba(63,125,12,.26)}
+body.light .heatmap .hc.l2{background:rgba(63,125,12,.5)}
+body.light .heatmap .hc.l3{background:rgba(63,125,12,.72)}
+body.light .heatmap .hc.l4{background:var(--acc)}
+.heatlegend{display:flex;gap:7px;align-items:center;margin-top:10px;font-size:12px;color:var(--mut);flex-wrap:wrap}
+.heatlegend .sw{width:11px;height:11px;border-radius:3px;background:rgba(125,135,158,.14);display:inline-block}
+.heatlegend .sw.l1{background:rgba(198,255,61,.28)}
+.heatlegend .sw.l2{background:rgba(198,255,61,.55)}
+.heatlegend .sw.l3{background:rgba(198,255,61,.8)}
+.heatlegend .sw.l4{background:var(--acc)}
+body.light .heatlegend .sw{background:rgba(87,98,122,.14)}
+body.light .heatlegend .sw.l1{background:rgba(63,125,12,.26)}
+body.light .heatlegend .sw.l2{background:rgba(63,125,12,.5)}
+body.light .heatlegend .sw.l3{background:rgba(63,125,12,.72)}
+body.light .heatlegend .sw.l4{background:var(--acc)}

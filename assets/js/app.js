@@ -422,6 +422,35 @@ function relatedExercises(ex, limit) {
     .slice(0, limit || 6);
 }
 
+/* v1.4：详情页「加入今天训练」——直接写日志页那份草稿（ig_log_draft，v1 结构），
+   日志页打开时按既有逻辑恢复，动作会以「计划外」卡片出现。 */
+function addToTodayDraft(ex) {
+  var DRAFT_KEY = "ig_log_draft";
+  var now = new Date();
+  var today = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0");
+  var d = LS.get(DRAFT_KEY, null);
+  var fresh = !d || d.v !== 1 || !d.entries;
+  if (fresh) {
+    d = { v: 1, at: Date.now(), date: today, plan: "", day: 0, note: "", extra: [], entries: [], editing: null };
+  }
+  var ids = (d.entries || []).map(function (en) { return en && en.ex; });
+  if (ids.indexOf(ex.id) > -1) return { ok: false, msg: "这个动作已在草稿里了" };
+  /* 草稿是别的日子的：问一句再改日期，别悄悄把用户昨天的进度挪到今天 */
+  if (!fresh && d.date && d.date !== today) {
+    var okGo = new URLSearchParams(location.search).has("noconfirm") ||
+      window.confirm("有一份 " + d.date + " 的未保存草稿。加入后这份草稿的日期会改成今天（" + today + "），继续？");
+    if (!okGo) return { ok: false, msg: "已取消；草稿仍保留 " + d.date + " 那份" };
+    d.date = today;
+  }
+  d.entries = d.entries || [];
+  d.entries.push({ ex: ex.id, sets: [{ w: 0, r: 0, done: false }, { w: 0, r: 0, done: false }, { w: 0, r: 0, done: false }] });
+  d.extra = d.extra || [];
+  if (d.extra.indexOf(ex.id) < 0) d.extra.push(ex.id);
+  d.at = Date.now();
+  if (!LS.set(DRAFT_KEY, d)) return { ok: false, msg: "本机存储不可用——请用 serve.cmd 打开后再试" };
+  return { ok: true };
+}
+
 /* 导出说明牌 SVG：把详情页当前的动作帧 + 肌群面板序列化成一个独立 SVG 文件（零依赖） */
 function exportPlacardSVG(ex) {
   /* 取"非 .wt 覆盖层"的 svg：擦拭对比的第二个 svg 是同一帧的裁剪视图，导出时按完整帧重建 */
@@ -1655,6 +1684,63 @@ function initLog() {
 
   function sessions() { var v = LS.get(LOG_KEY, []); return Object.prototype.toString.call(v) === "[object Array]" ? v : []; }
   function sessionStats(s) { return window.IG_CALC.sessionStats(s); }
+
+  /* —— 本周复盘 + 训练频率热力图（v1.4）—— */
+  function fmtKg(n) {
+    var v = Math.round(+n || 0);
+    return v >= 10000 ? (v / 1000).toFixed(1) + "t" : v.toLocaleString("zh-CN");
+  }
+  function renderWeekReview() {
+    var host = $("#wkReview");
+    if (!host || !window.IG_CALC || !IG_CALC.weekReview) return;
+    var r = IG_CALC.weekReview(sessions(), iso(new Date()), function (exId) { return muscleGroupOf(exById(exId)); });
+    var d = r.deltaPct;
+    var dCls = d === null ? "flat" : d > 0 ? "up" : d < 0 ? "down" : "flat";
+    var dTxt = d === null ? "没有上周数据" : (d > 0 ? "+" + d + "%" : d + "%") + " 较上周";
+    var stat = function (k, v, unit, foot, cls) {
+      return '<div class="wkstat"><div class="k">' + k + '</div><div class="v">' + v + "<small>" + unit + "</small></div>"
+        + '<div class="d ' + cls + '">' + foot + "</div></div>";
+    };
+    var stats = '<div class="wkstats">'
+      + stat("训练天数", r.cur.days, "天", "上周 " + r.prev.days + " 天", r.cur.days >= 2 ? "up" : "flat")
+      + stat("有效组", r.cur.sets, "组", "上周 " + r.prev.sets + " 组", r.cur.sets > r.prev.sets ? "up" : r.cur.sets < r.prev.sets ? "down" : "flat")
+      + stat("总容量", fmtKg(r.cur.vol), "kg", dTxt, dCls)
+      + "</div>";
+    var bars = r.rows.length
+      ? '<div class="wkmusc">' + r.rows.map(function (x) {
+          var w = Math.min(100, Math.round(x.sets / 24 * 100));
+          var tag = x.level === "low" ? "偏低" : x.level === "high" ? "偏高" : "合适";
+          return '<div class="mrow ' + x.level + '"><span class="mn">' + esc(x.muscle) + "</span>"
+            + '<span class="mbar"><i style="width:' + w + '%"></i></span>'
+            + '<span class="mv">' + x.sets + " 组 · " + tag + "</span></div>";
+        }).join("") + "</div>"
+      : '<p class="hint" style="margin-top:12px">本周还没有有效组——打勾、或重量与次数都填齐的组才算。</p>';
+    host.innerHTML = '<div class="wcard"><h3>本周（周一起算）</h3>' + stats + bars + "</div>"
+      + '<div class="wcard"><h3>下一步</h3><ul class="wktips">'
+      + r.tips.map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</ul></div>";
+  }
+  function renderHeatMap() {
+    var host = $("#heatMap");
+    if (!host || !window.IG_CALC || !IG_CALC.activityByDay) return;
+    var days = IG_CALC.activityByDay(sessions(), iso(new Date()), 26);
+    if (!days.length) return;
+    var today = iso(new Date()), active = 0, maxSets = 0;
+    var cells = days.map(function (d) {
+      if (d.sets) active++;
+      if (d.sets > maxSets) maxSets = d.sets;
+      var lv = d.sets <= 0 ? 0 : d.sets < 4 ? 1 : d.sets < 9 ? 2 : d.sets < 15 ? 3 : 4;
+      var cls = "hc" + (lv ? " l" + lv : "") + (d.date === today ? " today" : "") + (d.date > today ? " future" : "");
+      var tip = d.date + (d.sets ? "：" + d.sets + " 组 · " + fmtKg(d.vol) + " kg" : "：休息");
+      return '<span class="' + cls + '" title="' + esc(tip) + '"></span>';
+    }).join("");
+    host.innerHTML = cells;
+    host.setAttribute("role", "img");
+    host.setAttribute("aria-label", "近 26 周训练频率：共 " + active + " 天有训练，单日最多 " + maxSets + " 组");
+    var lg = $("#heatLegend");
+    if (lg) lg.innerHTML = '<span class="sw"></span><span>休息</span><span class="sw l1"></span>'
+      + '<span class="sw l2"></span><span class="sw l3"></span><span class="sw l4"></span>'
+      + "<span>有效组越多颜色越亮</span>";
+  }
   function backupSig() { return JSON.stringify(sessions()).length; }
   function fmtBackupAt(at) { var d = new Date(at); return iso(d) + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes()); }
   function renderBackupState() {
@@ -1682,6 +1768,8 @@ function initLog() {
   function renderHistory() {
     renderTrends();
     renderPRs();
+    renderWeekReview();
+    renderHeatMap();
     var list = sessions();
     if (!list.length) {
       histEl.innerHTML = '<div class="empty">还没有记录。练完一次，填上重量与次数点保存，这里就会长出来。</div>';
@@ -2131,6 +2219,22 @@ function initLog() {
     } catch (err) { window.alert("导出失败：" + err.message + "（可能需要在本地服务下打开）"); }
   });
   $("#lgPick").addEventListener("click", function () { $("#lgImportFile").click(); });
+  /* v1.4：CSV 明细导出（一行一组），方便在 Excel / Numbers 里二次分析 */
+  var csvBtn = $("#lgCsv");
+  if (csvBtn) csvBtn.addEventListener("click", function () {
+    if (!sessions().length) { window.alert("还没有训练记录——先保存一次再导出。"); return; }
+    try {
+      var csv = window.IG_CALC.sessionsToCsv(sessions());
+      var blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" });
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "iron-gravity-log-" + iso(new Date()) + ".csv";
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+      var st = $("#lgCsvState");
+      if (st) st.textContent = "已导出 CSV · 一行一组，含重量/次数/容量";
+    } catch (err) { window.alert("导出失败：" + err.message + "（可能需要在本地服务下打开）"); }
+  });
   $("#lgImportFile").addEventListener("change", function (e) {
     var f = e.target.files && e.target.files[0];
     if (!f) return;
@@ -2362,6 +2466,8 @@ function initDetail() {
   host.innerHTML = '<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:20px">'
     + '<a class="btn sm" href="exercises.html">← 返回动作库</a>'
     + '<button class="btn sm" data-detailact="print" type="button">打印动作卡</button>'
+    + '<button class="btn sm primary" id="addToday" type="button">＋ 加入今天训练</button>'
+    + '<span id="addTodayState" class="hint" aria-live="polite"></span>'
     + '<a class="btn sm" href="log.html">去日志记录 →</a>'
     + '<a class="btn sm" href="videos.html">找教学视频 →</a>'
     + '<button class="btn sm" id="plcExport" type="button">导出说明牌 SVG</button></div>'
@@ -2441,6 +2547,18 @@ function initDetail() {
   host.addEventListener("click", function (e) {
     if (e.target.closest("[data-detailact]")) { e.preventDefault(); window.print(); }
     if (e.target.closest("#plcExport")) { e.preventDefault(); exportPlacardSVG(ex); }
+    /* v1.4：加入今天训练——写进日志页同一份草稿（ig_log_draft），到日志页接着填组次 */
+    if (e.target.closest("#addToday")) {
+      e.preventDefault();
+      var st = $("#addTodayState");
+      var res = addToTodayDraft(ex);
+      if (st) {
+        st.innerHTML = res.ok
+          ? '已加入草稿 · <a href="log.html">去训练日志接着填 →</a>'
+          : esc(res.msg);
+      }
+      return;
+    }
   });
   /* 两帧擦拭对比滑块：拖动改上层的 clip-path */
   host.addEventListener("input", function (e) {

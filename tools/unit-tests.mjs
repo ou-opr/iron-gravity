@@ -221,6 +221,104 @@ t("personalRecords：自重动作与空记录不参与", () => {
 });
 t("personalRecords：空输入返回空数组", () => assert.deepEqual(C.personalRecords([]), []));
 
+/* ---- 周复盘（v1.4） ---- */
+const muscleOf = (id) => ({ "bench": "胸", "squat": "臀腿", "row": "背" }[id] || "其他");
+t("weekReview：本周/上周天数、组数、容量与变化率", () => {
+  const sessions = [
+    { date: "2026-11-03", entries: [{ ex: "bench", sets: [{ w: 60, r: 10 }, { w: 60, r: 10 }] }] },
+    { date: "2026-11-05", entries: [{ ex: "squat", sets: [{ w: 80, r: 5 }] }] },
+    { date: "2026-10-29", entries: [{ ex: "bench", sets: [{ w: 60, r: 10 }, { w: 60, r: 10 }] }] },
+  ];
+  const r = C.weekReview(sessions, "2026-11-05", muscleOf);
+  assert.equal(r.cur.days, 2);
+  assert.equal(r.cur.sets, 3);
+  assert.equal(r.cur.vol, 600 + 600 + 400);
+  assert.equal(r.prev.days, 1);
+  assert.equal(r.prev.vol, 1200);
+  assert.equal(r.deltaPct, Math.round((1600 - 1200) / 1200 * 100));
+});
+t("weekReview：肌群行按组数分档（<10 low / 10–20 ok / >20 high）", () => {
+  const mk = (n) => ({ date: "2026-11-04", entries: [{ ex: "bench", sets: Array.from({ length: n }, () => ({ w: 40, r: 10 })) }] });
+  const low = C.weekReview([mk(8)], "2026-11-04", muscleOf);
+  const ok = C.weekReview([mk(12)], "2026-11-04", muscleOf);
+  const high = C.weekReview([mk(22)], "2026-11-04", muscleOf);
+  assert.equal(low.rows[0].level, "low");
+  assert.equal(ok.rows[0].level, "ok");
+  assert.equal(high.rows[0].level, "high");
+  assert.equal(high.rows[0].muscle, "胸");
+});
+t("weekReview：只统计有效组（打勾或重量次数齐全）", () => {
+  const r = C.weekReview([
+    { date: "2026-11-04", entries: [{ ex: "bench", sets: [{ w: 0, r: 0 }, { w: 60, r: 8 }, { done: true }] }] }
+  ], "2026-11-04", muscleOf);
+  assert.equal(r.cur.sets, 2);
+  assert.equal(r.cur.vol, 480);
+});
+t("weekReview：无上周数据 → deltaPct 为 null", () => {
+  const r = C.weekReview([{ date: "2026-11-04", entries: [{ ex: "bench", sets: [{ w: 50, r: 10 }] }] }], "2026-11-04", muscleOf);
+  assert.equal(r.deltaPct, null);
+});
+t("weekReview：频率不足与容量下降给出建议", () => {
+  const one = C.weekReview([{ date: "2026-11-04", entries: [{ ex: "bench", sets: [{ w: 50, r: 10 }] }] }], "2026-11-04", muscleOf);
+  assert.ok(one.tips.some((t) => t.indexOf("≥2 次") > -1));
+  const drop = C.weekReview([
+    { date: "2026-11-04", entries: [{ ex: "bench", sets: [{ w: 50, r: 10 }] }] },
+    { date: "2026-10-28", entries: [{ ex: "bench", sets: [{ w: 50, r: 10 }, { w: 50, r: 10 }, { w: 50, r: 10 }] }] },
+  ], "2026-11-04", muscleOf);
+  assert.ok(drop.tips.some((t) => t.indexOf("降了") > -1));
+});
+t("weekReview：空数据返回结构完整的空结果", () => {
+  const r = C.weekReview([], "2026-11-04", muscleOf);
+  assert.deepEqual(r.cur, { days: 0, sets: 0, vol: 0, byMuscle: {} });
+  assert.equal(r.deltaPct, null);
+  assert.ok(r.tips.length >= 1);
+});
+
+/* ---- 训练频率热力图（v1.4） ---- */
+t("activityByDay：26 周 = 182 天，周一起、覆盖到本周周日", () => {
+  const days = C.activityByDay([], "2026-11-04", 26);
+  assert.equal(days.length, 182);
+  assert.equal(new Date(days[0].date + "T00:00:00").getDay(), 1);
+  assert.equal(new Date(days[days.length - 1].date + "T00:00:00").getDay(), 0);
+  assert.equal(days[days.length - 1].date, "2026-11-08");   /* 2026-11-04 是周三 → 本周周日 */
+});
+t("activityByDay：按日累计有效组与容量，范围外忽略", () => {
+  const days = C.activityByDay([
+    { date: "2026-11-02", entries: [{ ex: "bench", sets: [{ w: 60, r: 10 }, { w: 60, r: 8 }] }] },
+    { date: "2025-01-01", entries: [{ ex: "bench", sets: [{ w: 60, r: 10 }] }] },
+  ], "2026-11-04", 26);
+  const hit = days.filter((d) => d.date === "2026-11-02")[0];
+  assert.equal(hit.sets, 2);
+  assert.equal(hit.vol, 1080);
+  assert.equal(days.reduce((n, d) => n + d.sets, 0), 2);
+});
+
+/* ---- CSV 导出（v1.4） ---- */
+t("sessionsToCsv：表头 + 每行一组，容量正确", () => {
+  const csv = C.sessionsToCsv([
+    { date: "2026-11-04", planName: "新手全身启航", day: "周一 · 全身 A",
+      entries: [{ ex: "db-bench", name: "哑铃卧推", sets: [{ w: 30, r: 10, done: true }, { w: 30, r: 8 }] }] }
+  ]);
+  const lines = csv.trim().split("\r\n");
+  assert.equal(lines[0], "日期,计划,训练日,动作,动作id,组号,重量kg,次数,完成,容量kg");
+  assert.equal(lines.length, 3);
+  assert.equal(lines[1], "2026-11-04,新手全身启航,周一 · 全身 A,哑铃卧推,db-bench,1,30,10,1,300");
+  assert.equal(lines[2].split(",")[8], "");
+});
+t("sessionsToCsv：含逗号/引号/换行的字段按 RFC 4180 转义", () => {
+  const csv = C.sessionsToCsv([
+    { date: "2026-11-04", planName: 'A,"B"', day: "第 1 天\n早课",
+      entries: [{ ex: "x", name: "卧推, 上斜", sets: [{ w: 1, r: 2 }] }] }
+  ]);
+  const lines = csv.trim().split("\r\n");
+  assert.ok(lines[1].indexOf('"A,""B"""') > -1);
+  assert.ok(lines[1].indexOf('"卧推, 上斜"') > -1);
+  assert.ok(lines[1].indexOf('"第 1 天\n早课"') > -1);
+});
+t("sessionsToCsv：空输入只有表头", () => {
+  assert.equal(C.sessionsToCsv([]).trim().split("\r\n").length, 1);
+});
+
 console.log("─".repeat(50));
 console.log(`合计 ${passed + failed} 项 · 通过 ${passed} · 失败 ${failed}`);
 process.exit(failed ? 1 : 0);
