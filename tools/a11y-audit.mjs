@@ -7,7 +7,7 @@
  * 退出码：0 = 无 critical/serious 违规；1 = 有；2 = 环境问题（找不到 Chrome / axe / 页面）
  *
  * axe-core 是第三方库（tools/axe.min.js，已在 .gitignore 中）：缺失时会尝试自动下载；
- * 下载失败也不会让整个回归挂掉——它只让这一项变成「跳过」。
+ * 下载失败会报告环境错误。
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -25,7 +25,7 @@ function pageList() {
   if (fs.existsSync(cfgPath)) {
     try {
       const cfg = JSON.parse(fs.readFileSync(cfgPath, "utf8"));
-      const list = cfg.pages.map((p) => p.slug).filter((s) => fs.existsSync(path.join(root, s + ".html")));
+      const list = cfg.pages.map((p) => p.slug);
       if (list.length) return list;
     } catch { /* 落到目录扫描 */ }
   }
@@ -60,6 +60,12 @@ if (!/DONE/.test(text)) { console.error("✗ 审计未跑完：\n" + text.slice(
 console.log(text);
 const bad = text.split("\n").filter((l) => l.includes("[critical]") || l.includes("[serious]"));
 const summary = (text.match(/^== .* violations=\d+.*$/gm) || []);
+const complete = pageList().every(page => ["dark", "light"].every(theme =>
+  summary.some(line => line.startsWith("== " + page + "[" + theme + "] ==") && line.endsWith("themeActual=" + theme))));
+if (!complete || summary.length !== pageList().length * 2) {
+  console.error("✗ 无障碍审计缺少页面或主题，实测组合数：" + summary.length);
+  process.exit(2);
+}
 
 if (process.argv.includes("--json")) {
   fs.writeFileSync(path.join(root, "tools", "a11y-report.json"), JSON.stringify({

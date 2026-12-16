@@ -20,9 +20,14 @@ desktop.ini
 # 一次性调试探针页（手工排查用，不进版本库）
 tools/_tmp_*
 
-# 过程截图（1.0.0 起不再入库）：README 只用 3 张，其余 99 张留在磁盘但不进版本库。
+# 仅纳入文档引用的截图。
 # 这样每次评审往目录里丢几十张中间产物，仓库也不会再变大。
 docs/screenshots/*
 !docs/screenshots/v16-home.webp
 !docs/screenshots/v16-exercises.webp
 !docs/screenshots/v16-evidence.webp
+!docs/screenshots/v1.5-home.png
+!docs/screenshots/v1.5-log.png
+!docs/screenshots/v1.6-home.png
+!docs/screenshots/v1.6-mobile.png
+!docs/screenshots/v1.6-atlas.png

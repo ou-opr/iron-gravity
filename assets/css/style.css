@@ -99,7 +99,7 @@ footer .fine b{color:var(--mut)}
 .sec .head p{color:var(--mut);font-size:14.5px}
 
 .grid{display:grid;gap:18px}
-.g2{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+.g2{grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
 /* P2 清理：.g3/.g4 全站 0 引用（实测确认）已移除 */
 
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:22px;transition:.18s}
@@ -180,7 +180,7 @@ td.c,th.c{text-align:center}
 .filterbar{display:grid;gap:10px;margin-bottom:22px}
 .frow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .frow .lb{font-size:12.5px;font-weight:800;color:var(--dim);letter-spacing:1px;min-width:52px}
-.exgrid{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+.exgrid{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
 .excard{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px 18px 16px;cursor:pointer;transition:.16s;display:flex;flex-direction:column;gap:10px}
 .excard:hover{transform:translateY(-3px);border-color:#3a4470;box-shadow:var(--shadow)}
 .excard .top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
@@ -252,7 +252,7 @@ td.c,th.c{text-align:center}
 .lvbadge.B{background:rgba(255,176,32,.16);color:var(--warn)}
 
 /* 视频 */
-.vgrid{display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(340px,1fr))}
+.vgrid{display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr))}
 .vcard{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:20px;display:flex;flex-direction:column;gap:12px}
 .vcard .vh{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
 .vcard .vh h3{font-size:17px;font-weight:900}
@@ -360,7 +360,7 @@ td.c,th.c{text-align:center}
 .vol .hint2{font-size:11.5px;color:var(--dim);margin-top:2px}
 
 /* ---------- v2：术语手册 ---------- */
-.glgrid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}
+.glgrid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr))}
 .gl{border:1px solid var(--line);border-radius:var(--r);background:var(--card);padding:16px 18px}
 .gl .t{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
 .gl .t b{font-size:16px;font-weight:800}
@@ -484,7 +484,7 @@ body.light p.aleg a.mlk{border-bottom-color:rgba(0,0,0,.28)}
 /* v12.1：练前热身序列（此前 .warmgrid/.wrow 无样式规则 → 行内元素挤作一团） */
 .warmbox{margin:14px 0 20px;padding:16px 18px}
 .warmbox h3{font-size:15px;font-weight:900;margin-bottom:4px}
-.warmgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:8px 20px}
+.warmgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:8px 20px}
 .wrow{display:flex;flex-wrap:wrap;align-items:baseline;gap:5px 9px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg2)}
 .wrow b{font-size:13.5px;font-weight:800}
 .wrow .mut{flex:1 1 100%;font-size:12.5px;line-height:1.55}
@@ -764,7 +764,7 @@ details.faq .a{animation:faq-in .25s var(--ease-out) both}
 /* ---------- v15：移动端导航与触控尺寸 ----------
    实测（375px）：导航会与主题按钮抢行、themeBtn 被挤到第二行；
    nav a 36px、chip 36px，低于舒适触控高度。这里统一处理。 */
-@media(max-width:640px){
+@media(max-width:1100px){
   /* ① 顶栏改两行网格：logo + 主题按钮同一行，导航独占一行并横向滚动 */
   .topbar .in{
     display:grid;grid-template-columns:1fr auto;
@@ -781,6 +781,8 @@ details.faq .a{animation:faq-in .25s var(--ease-out) both}
   .topbar .nav::-webkit-scrollbar{display:none}
   /* ② 主要控件 ≥44px（导航 / 按钮），次要筛选 chip 取 40px，避免四行筛选区过高 */
   .nav a{min-height:44px;display:inline-flex;align-items:center;padding:10px 12px;font-size:14px}
+}
+@media(max-width:640px){
   .btn{min-height:44px;display:inline-flex;align-items:center;justify-content:center}
   .chip{min-height:40px;padding:9px 14px;display:inline-flex;align-items:center}
   .fav{width:40px;height:40px}
@@ -939,8 +941,10 @@ body.light .restdock{background:rgba(255,255,255,.97);box-shadow:0 12px 40px rgb
   .restdock .rdt{font-size:21px}
   .addex .an{min-width:0}
   .addex .am{display:none}
-  /* 8 周柱状图原来每根 30px + 固定 70px 标签，390px 视口下把整页撑宽 44px。
-     窄屏改为弹性柱宽，标签与柱继续对齐。 */
+}
+/* 视口较宽时图表仍可能被放在两列中的窄卡片里。 */
+.wkvol{container-type:inline-size}
+@container (max-width:400px){
   .wkrow{gap:5px}
   .wkrow .k{width:48px;font-size:11.5px;line-height:1.2}
   .wkbar{flex:1 1 0;width:auto;min-width:0}
@@ -949,8 +953,8 @@ body.light .restdock{background:rgba(255,255,255,.97);box-shadow:0 12px 40px rgb
   .wklab{padding-left:53px;gap:5px}
   .wklab span{flex:1 1 0;width:auto;min-width:0;font-size:9.5px;white-space:nowrap}
 }
-@media(max-width:380px){
-  .wklab span:nth-child(even){visibility:hidden}
+@container (max-width:310px){
+  .wklab span:nth-child(odd){visibility:hidden}
 }
 @media print{
   .restdock,.lgadd{display:none!important}
@@ -1010,3 +1014,79 @@ body.light .heatlegend .sw.l1{background:rgba(63,125,12,.26)}
 body.light .heatlegend .sw.l2{background:rgba(63,125,12,.5)}
 body.light .heatlegend .sw.l3{background:rgba(63,125,12,.72)}
 body.light .heatlegend .sw.l4{background:var(--acc)}
+
+/* v1.5 · 本周训练和单动作记录 */
+.home-lead{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(360px,1fr);align-items:center;gap:clamp(30px,6vw,88px)}
+.home-lead .sub{max-width:28em}
+.week-board{padding:24px 28px;border-radius:22px;border:1px solid var(--line);background:var(--card);box-shadow:0 16px 54px #0001;min-width:0}
+.board-top,.work-controls{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.board-top h2{font-size:18px;font-weight:900}
+.board-summary{color:var(--acc);font-weight:700;font-size:14px}
+.board-week{list-style:none;display:grid;grid-template-columns:repeat(7,1fr);padding:16px 0 20px;margin-bottom:18px;border-bottom:1px solid var(--line)}
+.board-week li{text-align:center;color:var(--mut);font-size:12px}
+.board-week b{display:grid;place-items:center;margin:6px auto 0;width:34px;height:34px;font-size:15px;border-radius:50%;background:var(--bg2);font-variant-numeric:tabular-nums}
+.board-week [aria-current]{color:var(--acc);font-weight:bold}
+.board-week [aria-current] b{outline:2px solid var(--acc);outline-offset:2px}
+.board-week .trained b{background:var(--acc-fill);color:#0a0b10}
+.board-caption,#homeNext p{font-size:14px;color:var(--mut);overflow-wrap:anywhere}
+.board-caption a{color:var(--txt);font-weight:bold}
+.board-caption a:hover{text-decoration:underline}
+#homeNext h3,#homeDay{font-size:21px;font-weight:900;margin:6px 0;overflow-wrap:anywhere}
+#homeDay,#lgJump{display:block;min-width:0;width:100%;text-overflow:ellipsis;color:var(--txt);font-family:inherit;cursor:pointer}
+#homeDay{padding:3px 0;background:var(--card);border:0}
+#homeNext .btn{width:100%;margin-top:18px}
+.work-controls{margin:12px 0}
+#lgSetup summary{cursor:pointer;color:var(--mut);font-size:14px;padding:6px 0;overflow-wrap:anywhere}
+#lgSetup[open] summary{margin-bottom:10px}
+#lgSetup:not([open]) summary{color:var(--txt);font-weight:700}
+body.in-workout .hero .sub,body.in-workout .hero .kick,body.in-workout main>.sec:first-of-type>.head{display:none}
+body.in-workout .hero .in.padtight{padding-top:14px;padding-bottom:14px}
+body.in-workout .hero .ph1{font-size:22px}
+body.in-workout .wrap.pt30{padding-top:10px}
+body.in-workout #lgDraftBar{font-size:13px;margin:8px 0;padding:8px}
+body.in-workout .lgadd-head .hint{display:none}
+body.in-workout .lgitems{margin:10px 0}
+body.in-workout .lgactions{scroll-margin-top:135px}
+body.in-workout .lgitem .setrow{margin-bottom:8px}
+.work-controls label{font-size:13px;color:var(--mut);display:flex;align-items:center;gap:5px;cursor:pointer}
+.work-controls input{width:17px;height:17px;accent-color:var(--acc)}
+.work-controls [aria-pressed=true]{color:var(--acc);border-color:var(--acc)}
+.work-nav:not([hidden]){display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px}
+.work-nav button{min-height:40px;min-width:40px;padding:4px;font-size:18px}
+.work-nav button:disabled{opacity:.4;cursor:default}
+#lgJump{border-radius:10px;background:var(--bg2);border:1px solid var(--line);font-size:14px;font-weight:bold;padding:6px}
+#lgProgress{grid-column:1/-1;display:flex;align-items:center;gap:12px;font-size:13px;color:var(--mut)}
+#lgProgress progress{flex:1;min-width:0;height:9px;accent-color:var(--acc)}
+#lgDraftBar .btn{margin:5px 0}
+.lgitem[hidden]{display:none}
+.lgitem .setrow{display:grid;grid-template-columns:18px minmax(0,84px) auto minmax(0,74px) auto 38px 34px;gap:7px}
+.setrow input{min-width:0;width:100%;height:40px;font-size:16px;appearance:textfield}
+.setrow input::-webkit-inner-spin-button{appearance:none}
+.setrow .done,.setrow .del{width:100%;height:38px}
+.setrow .done.on{background:var(--acc-fill);color:#0a0b10}
+.g2>*,.lgitems,.lgitem,.field{min-width:0}
+@media(min-width:641px) and (max-width:880px){
+  body[data-page="log"] main>.sec>.grid.g2{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:800px){
+  .home-lead{grid-template-columns:minmax(0,1fr);gap:24px}
+  .home-lead .cta{margin-top:18px}
+  body[data-page="home"] .hero .in{padding-top:34px;padding-bottom:26px}
+}
+@media(max-width:520px){
+  .week-board{padding:18px 14px}
+  .board-week b{width:29px;height:29px;font-size:14px}
+  .home-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .lgitem{padding:12px 8px}
+  .lgitem .setrow{grid-template-columns:13px minmax(0,1fr) auto minmax(0,1fr) auto 36px 31px;gap:5px}
+  .setrow .idx{width:auto}
+  .setrow input{padding:6px 3px;text-align:center}
+  .setrow .u{font-size:11px}
+  body[data-page="log"] .card{padding:14px 12px}
+  body[data-page="log"] .hero .in{padding-top:24px;padding-bottom:18px}
+  .work-controls label{min-height:32px}
+}
+@media(max-width:360px){
+  .lgitem .setrow{grid-template-columns:12px minmax(0,1fr) auto minmax(0,1fr) 35px 28px;gap:4px}
+  .setrow .u:nth-of-type(3){display:none}
+}

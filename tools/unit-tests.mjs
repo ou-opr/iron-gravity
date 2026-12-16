@@ -145,12 +145,20 @@ t("progression：有组低于下限 → 稳质量提示", () => {
   assert.equal(s.w, 60);
 });
 t("progression：自重动作只谈次数（全部到上限给进阶提示）", () => {
-  const up = C.progression("3×8–12", [{ w: 0, r: 12 }, { w: 0, r: 12 }]);
+  const up = C.progression("3×8–12", [{ w: 0, r: 12 }, { w: 0, r: 12 }, { w: 0, r: 12 }]);
   const mid = C.progression("3×8–12", [{ w: 0, r: 10 }]);
   assert.equal(up.kind, "bw-up");
   assert.equal(up.w, 0);
   assert.equal(mid.kind, "bw");
   assert.ok(mid.msg.indexOf("10") > -1);
+});
+t("progression：未完成目标组数不提示加重", () => {
+  assert.equal(C.progression("3×8–12", [{ w: 0, r: 12 }]).kind, "bw");
+  assert.equal(C.progression("5×5", [{ w: 50, r: 5 }]).kind, "push");
+});
+t("progression：重量不一致、只有预填重量时不误报", () => {
+  assert.equal(C.progression("2×8", [{ w: 30, r: 8 }, { w: 60, r: 8 }]).kind, "push");
+  assert.equal(C.progression("3×8", [{ w: 50, r: 0 }]), null);
 });
 t("progression：目标解析不了 → 不建议（返回 null）", () => {
   assert.equal(C.progression("3×45 秒", [{ w: 60, r: 10 }]), null);
@@ -317,6 +325,76 @@ t("sessionsToCsv：含逗号/引号/换行的字段按 RFC 4180 转义", () => {
 });
 t("sessionsToCsv：空输入只有表头", () => {
   assert.equal(C.sessionsToCsv([]).trim().split("\r\n").length, 1);
+});
+
+/* ---- v1.5 课表和备份 ---- */
+const B = require(path.join(root, "assets/js/backup.js"));
+const plan = { id: "my-a", schedule: [
+  { day: "周一", label: "A", items: [{ ex: "x" }] },
+  { day: "周二", label: "休息", items: [] },
+  { day: "周三", label: "B", items: [{ ex: "y" }] }
+] };
+const log = { id: 1, date: "2026-12-16", plan: plan.id, day: "周一 · A",
+  entries: [{ ex: "x", sets: [{ w: 50, r: 8 }] }] };
+t("下一节跳过休息日", () => {
+  assert.equal(C.trainingDays(plan).length, 2);
+  assert.equal(C.nextDay(plan, [log]), 1);
+});
+t("最后一节结束后回到开头，空课表可识别", () => {
+  assert.equal(C.nextDay(plan, [{ ...log, day: "周三 · B" }]), 0);
+  assert.equal(C.nextDay({ schedule: [] }, []), -1);
+});
+t("补录、其他计划都不影响下一节", () => {
+  const stale = { ...log, date: "2026-12-15", day: "周三 · B" };
+  const list = [stale, { ...stale, plan: "other", date: "2026-12-17" }, log];
+  assert.equal(C.nextDay(plan, list), 1);
+  assert.equal(list[0], stale);
+});
+t("同日记录保留原始先后顺序", () => assert.equal(C.recentFirst([log, { ...log, id: 2 }])[0].id, 1));
+t("组数兼容固定、区间、计时和自由输入，限制异常值", () => {
+  assert.deepEqual(["5×5", "1×5", "4×6–8", "30 秒/侧 ×4", "自选", "999×8"].map(C.initialRows), [5, 1, 4, 4, 3, 3]);
+});
+t("本周复盘与热力图都不提前计算未来记录", () => {
+  assert.equal(C.weekReview([log], "2026-12-15").cur.sets, 0);
+  assert.equal(C.activityByDay([log], "2026-12-15", 1)[2].sets, 0);
+});
+t("CSV 中自定义课表名按文本导出", () => assert.match(C.sessionsToCsv([{ ...log, planName: "=1+1" }]), /'=1\+1/));
+t("旧备份只覆盖文件中出现的字段", () => {
+  assert.deepEqual(B.prepare({ sessions: [log], favCreators: [] }).names, ["sessions", "favCreators"]);
+});
+t("完整备份和草稿校验通过，空类别有清空提示", () => {
+  const data = { app: "iron-gravity", sessions: [log], favExercises: [], favCreators: [], target: null,
+    customs: [{ id: "my-test", name: "副本", schedule: [] }], activePlan: "my-test",
+    body: [{ d: log.date, w: 60, waist: null }], draft: { ...log, v: 1, day: 0, extra: [] } };
+  assert.equal(B.prepare(data).names.length, 8);
+  assert.match(B.prepare(data).summary, /饮食目标（清空）/);
+});
+t("拒绝错误应用或空文件", () => {
+  for (const bad of [null, {}, { app: "other", sessions: [] }]) assert.throws(() => B.prepare(bad));
+});
+t("拒绝非法日期、重复记录编号和破损的组", () => {
+  for (const sessions of [[log, log], [{ ...log, date: "2026-02-30" }], [{ ...log, entries: [{ ex: "x", sets: [{ w: "bad" }] }] }]]) {
+    assert.throws(() => B.prepare({ sessions }));
+  }
+});
+t("拒绝错误体测、课表或草稿结构", () => {
+  for (const bad of [{ body: [{ d: log.date, w: "bad" }] }, { customs: [{ id: "my-a", name: "A", schedule: [null] }] }, { draft: { v: 1 } }]) {
+    assert.throws(() => B.prepare(bad));
+  }
+});
+t("检测等长修改及日志以外的变动，忽略草稿时间戳", () => {
+  assert.notEqual(B.signature({ sessions: [log] }), B.signature({ sessions: [{ ...log, id: 2 }] }));
+  assert.notEqual(B.signature({ body: [{ w: 65 }] }), B.signature({ body: [{ w: 66 }] }));
+  assert.equal(B.signature({ draft: { at: 1 } }), B.signature({ draft: { at: 2 } }));
+});
+t("多项导入失败后还原已写的旧值和不存在的键", () => {
+  const state = new Map([["a", "[1,2,3]"], ["b", "false"]]);
+  const storage = { getItem: k => state.get(k) ?? null, removeItem: k => state.delete(k),
+    setItem(k, v) { if (k === "fail") throw new Error("quota"); state.set(k, v); } };
+  assert.throws(() => B.commit(storage, { a: null, b: true, c: 3, fail: [log] }), /原数据已保留/);
+  assert.deepEqual(state, new Map([["a", "[1,2,3]"], ["b", "false"]]));
+  B.commit(storage, { a: null, b: true, c: [log] });
+  assert.deepEqual([...state], [["b", "true"], ["c", JSON.stringify([log])]]);
 });
 
 console.log("─".repeat(50));

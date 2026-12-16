@@ -10,14 +10,16 @@
 <meta property="og:description" content="TDEE 热量计算器、三大宏量分配、30 种常见食物速查、增肌/减脂示例餐单与补剂证据等级，数字逐条附文献来源。">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://ou-opr.github.io/iron-gravity/assets/img/og.png">
-<meta name="twitter:card" content="summary">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="assets/manifest.json">
-<meta name="theme-color" content="#0a0b10">
+<meta name="theme-color" content="#101112">
 <link rel="apple-touch-icon" href="assets/img/icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="铁引力">
 <link rel="stylesheet" href="assets/css/style.css">
+<link rel="stylesheet" href="assets/css/interface.css">
+<script defer src="assets/js/navigation.js"></script>
 </head>
 <body data-page="nutrition">
 <a class="skip" href="#main">跳到主内容</a>
@@ -31,21 +33,25 @@
     <a href="plans.html">训练计划</a>
     <a href="nutrition.html">饮食营养</a>
     <a href="videos.html">视频精选</a>
-    <a href="log.html">训练日志</a>
     <a href="glossary.html">术语手册</a>
-    <a href="evidence.html">证据与来源</a>
+    <a href="evidence.html">证据来源</a>
+    <a href="log.html">训练日志</a>
   </nav>
 </div></header>
 
 <section class="hero"><div class="in padtight">
+  <img class="mast-art" src="assets/img/nutrition.jpg" alt="">
   <div class="kick">NUTRITION</div>
   <h1 class="ph1">饮食营养</h1>
-  <p class="sub">吃是训练的另一半。先算出你的目标热量，再把蛋白质吃够——剩下的交给时间和坚持。</p>
+  <p class="sub">估算每日热量，分配三大营养素，搭配一日餐单。</p>
 </div></section>
 
 <main class="wrap pt30" id="main">
 
-  <section class="sec" style="padding-top:10px">
+  <nav class="jump-links" aria-label="营养导航">
+    <a href="#calories">热量计算</a><a href="#food">食物速查</a><a href="#meals">示例餐单</a><a href="#genBox">生成食谱</a><a href="#supplements">补剂证据</a>
+  </nav>
+  <section class="sec" id="calories" style="padding-top:10px">
     <div class="head"><h2>热量计算器</h2><p>Mifflin-St Jeor 公式 · 结果自动更新</p></div>
     <div class="calc">
       <div class="card">
@@ -72,23 +78,23 @@
   </section>
 
   <section class="sec">
-    <div class="head"><h2>七条铁律</h2><p>记住这些，比记任何食谱都有用</p></div>
+    <div class="head"><h2>饮食原则</h2><p>安排一日饮食的七个要点</p></div>
     <div class="card"><ul class="plist" id="nPrin"></ul></div>
   </section>
 
-  <section class="sec">
+  <section class="sec" id="food">
     <div class="head"><h2>食物速查表</h2><p>每 100g 营养素（USDA / 中国食物成分表近似值）</p></div>
     <div class="toolbar" style="margin-bottom:14px">
       <span class="seg" id="foodTags"></span>
     </div>
-    <div class="search" style="margin-bottom:16px"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg><input id="foodSearch" type="search" placeholder="搜索食物，如「鸡胸」「燕麦」"></div>
+    <div class="search" style="margin-bottom:16px"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg><input aria-label="搜索食物" id="foodSearch" type="search" placeholder="搜索食物，如「鸡胸」「燕麦」"></div>
     <div class="tblwrap"><table>
       <thead><tr><th>食物</th><th class="c">热量 kcal</th><th class="c">蛋白 g</th><th class="c">脂肪 g</th><th class="c">碳水 g</th><th>常见份量</th><th>备注</th></tr></thead>
       <tbody id="foodRows"></tbody>
     </table></div>
   </section>
 
-  <section class="sec">
+  <section class="sec" id="meals">
     <div class="head"><h2>一日示例餐单</h2><p>中式食材、照着吃就行（按你的热量结果等比缩放）</p></div>
     <div class="grid g2" id="mealWrap"></div>
   </section>
@@ -105,7 +111,7 @@
     </div>
   </section>
 
-  <section class="sec">
+  <section class="sec" id="supplements">
     <div class="head"><h2>补剂证据等级</h2><p>A = 证据充分且有实际价值 · B = 有条件的补充</p></div>
     <div class="tblwrap"><table>
       <thead><tr><th>补剂</th><th>用法</th><th class="c">等级</th><th>说明</th></tr></thead>
@@ -124,7 +130,7 @@
   <div><h4>铁引力 · IRON GRAVITY</h4><p>中文循证健身指南：动作、计划、饮食与创作者精选，一条路径从零到进阶。</p></div>
   <div><h4>快速导航</h4><ul><li><a href="exercises.html">动作库</a> <a href="muscles.html">肌群总览</a></li><li><a href="plans.html">训练计划</a></li><li><a href="nutrition.html">饮食营养</a></li><li><a href="videos.html">视频精选</a></li><li><a href="log.html">训练日志</a></li><li><a href="evidence.html">证据与来源</a></li><li><a href="glossary.html">术语手册</a></li></ul></div>
   <div><h4>说明</h4><ul><li>数值为近似值，仅供参考</li><li>特殊健康状况请咨询医生/注册营养师</li><li>关键数字附证据来源（见「证据与来源」）</li></ul></div>
-  <div class="fine">© <span id="yr"></span> 铁引力 IRON GRAVITY · 由 Hermes 自主搭建 · 链接核验于 2026-10</div>
+  <div class="fine">© <span id="yr"></span> 铁引力 IRON GRAVITY · 由 Hermes 自主搭建 · 链接核验于 2026-12</div>
 </div></footer>
 
 <script defer src="assets/js/data-nutrition-a.js"></script>

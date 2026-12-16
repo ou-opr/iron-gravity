@@ -10,14 +10,16 @@
 <meta property="og:description" content="B站/抖音/小红书/YouTube 四平台健身创作者精选：按平台与主题分类整理，B站与 YouTube 支持站内播放。">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://ou-opr.github.io/iron-gravity/assets/img/og.png">
-<meta name="twitter:card" content="summary">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="assets/manifest.json">
-<meta name="theme-color" content="#0a0b10">
+<meta name="theme-color" content="#101112">
 <link rel="apple-touch-icon" href="assets/img/icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="铁引力">
 <link rel="stylesheet" href="assets/css/style.css">
+<link rel="stylesheet" href="assets/css/interface.css">
+<script defer src="assets/js/navigation.js"></script>
 </head>
 <body data-page="videos">
 <a class="skip" href="#main">跳到主内容</a>
@@ -31,34 +33,37 @@
     <a href="plans.html">训练计划</a>
     <a href="nutrition.html">饮食营养</a>
     <a href="videos.html">视频精选</a>
-    <a href="log.html">训练日志</a>
     <a href="glossary.html">术语手册</a>
-    <a href="evidence.html">证据与来源</a>
+    <a href="evidence.html">证据来源</a>
+    <a href="log.html">训练日志</a>
   </nav>
 </div></header>
 
 <section class="hero"><div class="in padtight">
   <div class="kick">CREATORS &amp; VIDEOS</div>
   <h1 class="ph1">视频精选</h1>
-  <p class="sub">从 B站、抖音、小红书、YouTube 里挑出来的 26 位创作者。每位都写了「一句话看点」和「适合谁」，视频可以按主题筛——想学什么，直接找对的人。</p>
+  <p class="sub">从 26 位创作者中，按平台和训练主题查找教学内容。</p>
 </div></section>
 
 <main class="wrap pt30" id="main">
 
-  <div class="callout info plat-note">
-    <b>怎么用：</b>B站 和 YouTube 的视频点 ▶ 可在本页直接播放；抖音 / 小红书点 ↗ 跳转到平台观看（部分页面在未登录浏览器中可能要求验证，属平台正常风控）。所有链接在构建时均逐一实测可达，粉丝数据来自各平台公开信息（B站为官方 API 实时值）。<b>视频版权归原作者所有，本站仅做链接整理与官方播放器嵌入，不存储任何视频文件。</b>
-  </div>
+  <details class="plat-note"><summary>播放方式和版权说明</summary>
+    <p>B 站与 YouTube 支持站内播放，抖音和小红书需跳转到原平台。本站仅整理链接并嵌入官方播放器，版权归原作者。粉丝数为收录时的参考值。</p>
+  </details>
 
-  <div class="toolbar" style="margin:20px 0 10px">
-    <div class="search"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg><input id="vSearch" type="search" placeholder="搜索博主 / 视频 / 主题，如「深蹲」「减脂」「竖屏跟练」"></div>
+  <div class="toolbar video-search">
+    <div class="search"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg><input id="vSearch" aria-label="搜索创作者或视频" type="search" placeholder="搜索博主 / 视频 / 主题，如「深蹲」「减脂」「竖屏跟练」"></div>
     <span class="hint" id="vCount" aria-live="polite">—</span>
   </div>
 
+  <details id="vAdvanced" open>
+  <summary>平台与主题</summary>
   <div class="filterbar" id="vFilters">
     <div class="frow"><span class="lb">平台</span><span class="seg" id="vPlat"></span></div>
     <div class="frow"><span class="lb">主题</span><span class="seg" id="vTopic"></span></div>
   </div>
 
+  </details>
   <div class="vgrid" id="vGrid"></div>
 </main>
 
@@ -66,7 +71,7 @@
   <div><h4>铁引力 · IRON GRAVITY</h4><p>中文循证健身指南：动作、计划、饮食与创作者精选，一条路径从零到进阶。</p></div>
   <div><h4>快速导航</h4><ul><li><a href="exercises.html">动作库</a> <a href="muscles.html">肌群总览</a></li><li><a href="plans.html">训练计划</a></li><li><a href="nutrition.html">饮食营养</a></li><li><a href="videos.html">视频精选</a></li><li><a href="log.html">训练日志</a></li><li><a href="evidence.html">证据与来源</a></li><li><a href="glossary.html">术语手册</a></li></ul></div>
   <div><h4>说明</h4><ul><li>视频版权归原作者所有</li><li>本站仅整理链接与官方嵌入</li><li>粉丝数为构建时公开数据，会随时间变化</li></ul></div>
-  <div class="fine">© <span id="yr"></span> 铁引力 IRON GRAVITY · 由 Hermes 自主搭建 · 链接核验于 2026-10</div>
+  <div class="fine">© <span id="yr"></span> 铁引力 IRON GRAVITY · 由 Hermes 自主搭建 · 链接核验于 2026-12</div>
 </div></footer>
 
 <script defer src="assets/js/data-videos-a.js"></script>

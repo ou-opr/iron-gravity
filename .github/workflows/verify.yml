@@ -42,8 +42,7 @@ jobs:
       - name: 媒体验证（视频 + 文献）
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         run: |
-          node tools/check-media.mjs --json > tools/media-report.json || true
-          node tools/check-media.mjs
+          node tools/check-media.mjs --json > tools/media-report.json
 
       - name: 存档审计报告
         if: always()

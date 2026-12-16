@@ -34,6 +34,7 @@ console.log("铁引力 · 回归链\n" + "─".repeat(64));
 /* 1. 语法 */
 {
   const files = [
+    "sw.js",
     ...fs.readdirSync(path.join(root, "assets/js")).filter((f) => f.endsWith(".js")).map((f) => "assets/js/" + f),
     ...fs.readdirSync(path.join(root, "tools")).filter((f) => f.endsWith(".mjs")).map((f) => "tools/" + f),
     ...fs.readdirSync(path.join(root, "tools/lib")).filter((f) => f.endsWith(".mjs")).map((f) => "tools/lib/" + f),
@@ -110,12 +111,14 @@ if (!chrome) {
 if (args.has("--no-a11y")) {
   record("无障碍 axe", true, "已跳过（--no-a11y）");
 } else {
-  const r = run("a11y-audit.mjs");
-  const combos = (r.all.match(/^== .* violations=0.*$/gm) || []).length;
+  const r = run("a11y-audit.mjs", ["--json"]);
+  const summaries = [...r.all.matchAll(/^== .* violations=(\d+).*$/gm)];
+  const combos = summaries.length;
+  const violations = summaries.reduce((n, m) => n + Number(m[1]), 0);
   const bad = (r.all.match(/^\s+\S+ \[(critical|serious)\]/gm) || []).length;
   /* v17：每页跑深色 + 浅色两轮，所以组合数 = 页数 × 2 */
   record("无障碍 axe", r.code === 0,
-    r.code === 0 ? `${combos} 组合（${combos / 2} 页 × 2 主题）0 违规` : `${bad} 条 critical/serious 违规`);
+    r.code === 0 ? `${combos} 组合（${combos / 2} 页 × 2 主题）${violations} 违规` : r.code === 1 ? `${bad} 条 critical/serious 违规` : (r.err || "未完成审计"));
   if (r.code !== 0) {
     r.all.split(/\r?\n/).filter((l) => /\[(critical|serious)\]/.test(l)).slice(0, 20)
       .forEach((l) => console.log("    " + l.trim()));
@@ -123,9 +126,10 @@ if (args.has("--no-a11y")) {
 }
 
 /* 汇总 */
+const skipped = results.filter((r) => r.detail.startsWith("已跳过")).length;
 const fail = results.filter((r) => !r.ok);
 console.log("─".repeat(64));
-console.log(`合计 ${results.length} 项检查 · 失败 ${fail.length} 项`);
+console.log(`合计 ${results.length - skipped} 项检查 · 失败 ${fail.length} 项 · 跳过 ${skipped} 项`);
 if (fail.length) {
   fail.forEach((f) => console.log("  ✗ " + f.name + " — " + f.detail));
   process.exit(1);

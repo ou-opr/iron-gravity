@@ -1,17 +1,16 @@
 # 维护手册 · MAINTENANCE
 
-> **基线：v1.4.0（2026-11-04）**。仓库历史自 v1.0.0 重置起算，之后每次发版追加提交。
+> **当前工作版本 v1.6.0（2026-12-16）**。改动页面、数据或其他运行资源后，先运行 `npm run build` 更新离线清单与摘要，再执行下表检查。
 > 本文档说明「日常改什么、跑什么门禁、怎么发版、什么需要定期看」。
 
 ## 一、基线数字
 
-| 项 | v1.4.0 |
+| 项 | v1.6.0 |
 |---|---|
-| 跟踪文件 | 171 |
-| `.git` | 约 1.7 MB |
+| 离线缓存 | 51 个文件，含全部页面和运行依赖 |
 | 页面 | 10 |
 | 内容规模 | 60 动作 · 6 计划 · 8 主张 × 11 文献 · 60 注意人群 · 23 退阶 · 61 条教学视频 |
-| 回归链 | 11 项（单测 57 项 · 冒烟 178 项 · axe 20 组合 = 10 页 × 深/浅） |
+| 回归链 | 11 项（单测 73 项 · 冒烟 219 项 · axe 20 组合 = 10 页 × 深/浅） |
 | 线上 | https://ou-opr.github.io/iron-gravity/ |
 
 ## 二、日常改动：改哪里 → 跑什么
@@ -23,11 +22,11 @@
 | 新增 / 修改动作 | `assets/js/data-exercises-*.js`，同步 `data-muscles-map.js`（肌群映射）与 `data-evidence.js`（注意人群 / 退阶 / 视频） | `npm test` |
 | 创作者 / 视频 / 术语 / FAQ 数据 | `assets/js/data-videos-*.js` / `data-glossary-*.js` → **`npm run build`**（v1.2 起首页统计数字是构建期烘焙的，漏跑会被 `npm test` 的构建一致性抓住） | `npm test` |
 | 新增证据主张或文献 | `assets/js/data-evidence.js` 的 `IG_EVIDENCE`（PMID 必须实际核过） | `npm run validate` + `npm test` |
-| 样式 / 布局 | `assets/css/style.css`（改完记得深色与浅色都看） | `npm test`（含 axe 双主题） |
+| 样式 / 布局 | `assets/css/style.css`、`assets/css/interface.css`（深浅两套主题） | `npm test`（含 axe 双主题） |
 | 换域名部署 | `node tools/set-domain.mjs <https://域名>` | `npm test` |
 
 **改完至少跑 `npm test`**（= `node tools/check-all.mjs`，11 项）。
-赶时间用 `npm run test:offline`：跳过联网外链与媒体验证，其余 9 项照跑。
+赶时间用 `npm run test:offline`：跳过联网外链与媒体验证，其余 9 项照跑。首次运行 axe 检查需要下载审计库，已存在 `tools/axe.min.js` 时可离线运行。
 
 单项速查：
 
@@ -35,7 +34,7 @@
 npm run validate   # 只跑数据校验
 npm run a11y       # 只跑无障碍（20 组合）
 npm run check:build# 只校验页面是否与 partials 同步
-node tools/unit-tests.mjs   # 只跑纯函数单测（57 项）
+node tools/unit-tests.mjs   # 只跑计算与备份单测（73 项）
 ```
 
 ## 三、发版流程
@@ -47,14 +46,14 @@ npm run build
 
 # 2) 更新 CHANGELOG.md（只写「新增 / 变更 / 修复」，别写流水账）
 # 3) 提交
-git add -A && git commit -m "release: v1.3.0"
+git add -A && git commit -m "release: v1.6.0"
 
 # 4) 打 annotated tag 并推送
-git tag -a v1.3.0 -m "iron gravity 1.3.0"
+git tag -a v1.6.0 -m "iron gravity 1.6.0"
 git push origin main --follow-tags
 
 # 5) 建 Release（body 写文件，别塞进命令行）
-gh release create v1.3.0 --title "1.3.0" --notes-file notes.md --verify-tag
+gh release create v1.6.0 --title "1.6.0" --notes-file notes.md --verify-tag
 ```
 
 - **不要**用 `gh release delete --cleanup-tag`：它会连本地 tag 一起删，之后 `git push origin <tag>` 会报 `src refspec does not match any`。
@@ -71,8 +70,7 @@ gh release create v1.3.0 --title "1.3.0" --notes-file notes.md --verify-tag
 
 ## 五、已知遗留（都是有意为之）
 
-- **过程截图不入库**：`docs/screenshots/` 只有 README 引用的 3 张 webp 进版本库，其余 99 张在 `.gitignore` 里（文件仍在磁盘）。新截图默认不进 git，需要时 `git add -f`。
-- **`.git` 582KB**：历史已重置为单提交，旧的 21MB 截图不再存在于任何提交里。
+- 截图按 `.gitignore` 白名单入库，v1.6 的桌面首页、手机首页和动作库截图来自独立测试地址。更新分享图时编辑 `tools/og-card.html`，再运行 `npm run og`。
 - **备份**：`D:\健身\_backup\iron-gravity-history-*.bundle` 是重置前的完整历史（19MB），确认不再需要可删。
 - **`tools/fix-*.mjs`**：v12 时期的一次性修复脚本，保留作历史记录，不参与回归链。
 - **`docs/legacy/`**：退役的样板页，不参与发布。
@@ -82,6 +80,6 @@ gh release create v1.3.0 --title "1.3.0" --notes-file notes.md --verify-tag
 | 工作流 | 触发 | 内容 |
 |---|---|---|
 | `verify.yml` | push / PR（离线项）+ 每月 1 日（联网项） | 语法 / 单测 / 构建一致性 / 几何 / 映射 / 自测 / 校验 / 外链 / 媒体 / 冒烟 / axe |
-| `pages.yml` | push main | rsync 排除 `tools/ docs/ partials/ .github/` 后发布到 GitHub Pages |
+| `pages.yml` | push main | 站内回归通过后只复制站点及许可文件到 GitHub Pages |
 
 部署是自动的：推到 `main` 就会重新发布站点。canonical / og:image / sitemap / robots 已指向 `https://ou-opr.github.io/iron-gravity`。

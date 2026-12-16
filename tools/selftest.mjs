@@ -1,31 +1,83 @@
 #!/usr/bin/env node
-/* 铁引力 · 本地服务器自测：拉起 serve.mjs 并逐页 HTTP 请求
-   用法：node tools/selftest.mjs */
-import { spawn } from 'node:child_process';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+/* 使用系统分配的回环端口，验证实际发布文件及子目录部署时的安装路径。 */
+import { fork } from "node:child_process";
+import { once } from "node:events";
+import { readFileSync } from "node:fs";
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import vm from "node:vm";
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const PORT = 8645;
-const srv = spawn(process.execPath, [path.join(root, 'tools/serve.mjs'), String(PORT)], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
-srv.stdout.on('data', (d) => process.stdout.write('[srv] ' + d));
-srv.stderr.on('data', (d) => process.stdout.write('[srv-err] ' + d));
+const root = new URL("../", import.meta.url);
+const read = file => readFileSync(new URL(file, root), "utf8");
+const server = fork(fileURLToPath(new URL("tools/serve.mjs", root)), ["0"], { cwd: root });
+try {
+  const [{ port }] = await once(server, "message", { signal: AbortSignal.timeout(8000) });
+  const origin = "http://127.0.0.1:" + port;
+  const scope = origin + "/iron-gravity/";
+  const manifestUrl = new URL("assets/manifest.json", scope);
+  const manifest = JSON.parse(read("assets/manifest.json"));
+  assert.equal(new URL(manifest.scope, manifestUrl).href, scope);
+  assert.equal(new URL(manifest.start_url, manifestUrl).href, scope + "index.html");
 
-await new Promise((r) => setTimeout(r, 1500));
-
-const targets = ['index.html', 'exercises.html', 'muscles.html', 'plans.html', 'nutrition.html', 'videos.html', 'log.html', 'glossary.html', 'detail.html', 'evidence.html', 'assets/js/app.js', 'assets/css/style.css', 'assets/img/favicon.svg', 'assets/manifest.json', 'assets/img/icon-192.png', 'assets/img/icon-512.png', 'sw.js'];
-let bad = 0;
-for (const p of targets) {
-  try {
-    const res = await fetch('http://127.0.0.1:' + PORT + '/' + p, { signal: AbortSignal.timeout(8000) });
-    console.log(p + ' -> ' + res.status);
-    if (res.status !== 200) bad++;
-    await res.body?.cancel();
-  } catch (e) {
-    console.log(p + ' -> ERR ' + e.message);
-    bad++;
+  const handlers = {}, urls = new Set(), removed = [];
+  let currentCache, activated = false;
+  const cache = {
+    async addAll(requests) {
+      for (const request of requests) {
+        assert.ok(request.url.startsWith(scope));
+        const asset = request.url.slice(scope.length);
+        const res = await fetch(origin + "/" + asset, { signal: AbortSignal.timeout(5000) });
+        assert.equal(res.status, 200, asset);
+        assert.ok((await res.arrayBuffer()).byteLength, asset);
+        urls.add(request.url);
+      }
+    },
+    async match(url) { return urls.has(url) ? url : undefined; }
+  };
+  const oldKey = "iron-gravity:" + scope + ":old";
+  const sandbox = {
+    URL, Request,
+    self: {
+      registration: { scope },
+      addEventListener(name, fn) { handlers[name] = fn; },
+      async skipWaiting() { activated = true; },
+      clients: { async claim() {} }
+    },
+    caches: {
+      async open(key) { currentCache = key; return cache; },
+      async keys() { return [oldKey, currentCache, "unrelated", "iron-gravity:" + origin + "/other/:old"]; },
+      async delete(key) { removed.push(key); }
+    },
+    fetch() { throw new Error("离线测试不允许回源"); }
+  };
+  const sw = await fetch(origin + "/sw.js", { signal: AbortSignal.timeout(5000) });
+  assert.equal(sw.status, 200);
+  vm.runInNewContext(await sw.text(), sandbox);
+  function dispatch(name, request) {
+    let promise;
+    function save(result) { promise = result; }
+    handlers[name]({ request, waitUntil: save, respondWith: save });
+    return promise;
   }
+  await dispatch("install");
+  assert.ok(activated);
+  await dispatch("activate");
+  assert.deepEqual(removed, [oldKey]);
+  for (const icon of manifest.icons) assert.ok(urls.has(new URL(icon.src, manifestUrl).href), icon.src);
+  for (const { slug } of JSON.parse(read("pages.config.json")).pages) {
+    const url = scope + slug + ".html";
+    assert.equal(await dispatch("fetch", new Request(url + "?plan=beginner&day=1&id=squat")), url);
+  }
+  assert.equal(await dispatch("fetch", new Request(scope)), scope + "index.html");
+  for (const url of [scope + "unknown.html", origin + "/other/index.html", "https://example.org/"]) {
+    assert.equal(dispatch("fetch", new Request(url)), undefined);
+  }
+  assert.equal(dispatch("fetch", new Request(scope, { method: "POST" })), undefined);
+  activated = false;
+  cache.addAll = async () => { throw new Error("安装不完整"); };
+  await assert.rejects(dispatch("install"), /安装不完整/);
+  assert.equal(activated, false);
+  console.log("本地服务器与离线策略通过 · " + urls.size + " 个预缓存文件 + sw.js");
+} finally {
+  server.kill();
 }
-srv.kill();
-console.log(bad ? '自测失败 ' + bad + ' 项' : '本地服务器自测全部通过 ✓');
-process.exit(bad ? 1 : 0);

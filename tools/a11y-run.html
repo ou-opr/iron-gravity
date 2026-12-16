@@ -47,7 +47,7 @@ function nxt() {
   f.onload = function () {
     setTimeout(function () { run(name, job, f.contentWindow, f.contentDocument); }, 700);
   };
-  f.src = "../" + job.page + ".html?noconfirm=1&theme=" + job.theme;
+  f.src = "../" + job.page + ".html?theme=" + job.theme;
 }
 function run(name, job, w, d) {
   try {

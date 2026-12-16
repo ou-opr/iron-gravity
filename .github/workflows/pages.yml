@@ -2,7 +2,7 @@ name: pages
 
 # 把站点发布到 GitHub Pages：https://ou-opr.github.io/iron-gravity/
 # 仓库根就是项目根（.git 在 "iron gravity/" 里），但站点本体只占其中一部分——
-# tools/ docs/ partials/ 这些开发文件不该出现在公开站点上，所以先 rsync 到一个干净目录。
+# 只复制站点运行文件和许可，开发工具和评审文档不参与部署。
 
 on:
   push:
@@ -27,18 +27,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: 构建一致性（页面必须与 partials 同步）
-        run: node tools/build-pages.mjs --check
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: 发布前回归（含离线缓存、浏览器冒烟和无障碍）
+        run: npm run test:offline
 
       - name: 准备站点目录（排除开发文件）
         run: |
-          mkdir -p _site
-          rsync -a \
-            --exclude='.git' --exclude='.github' --exclude='.gitignore' --exclude='.gitattributes' \
-            --exclude='tools' --exclude='docs' --exclude='partials' \
-            --exclude='package.json' --exclude='pages.config.json' --exclude='serve.cmd' \
-            --exclude='CHANGELOG.md' --exclude='LICENSE-CONTENT.md' \
-            ./ _site/
+          mkdir -p _site/docs/licenses
+          cp -R assets _site/
+          cp *.html sw.js robots.txt sitemap.xml LICENSE LICENSE-CONTENT.md _site/
+          cp docs/licenses/body-muscles-LICENSE.txt _site/docs/licenses/
           echo "--- 将发布的文件 ---"
           find _site -maxdepth 1 -mindepth 1 | sort
           echo "总计 $(find _site -type f | wc -l) 个文件 · $(du -sh _site | cut -f1)"

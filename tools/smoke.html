@@ -15,7 +15,7 @@ iframe{width:1100px;height:600px;border:1px solid #333;margin:8px 0;opacity:.25}
    它会在 iframe 里加载真实页面、模拟真实点击，并把 PASS/FAIL 结果写进本页 DOM，
    便于用 `chrome --headless --dump-dom` 一次性读取结果。
    为了可以重复运行，先清掉本站自己的存储键（不会动其他数据）。 */
-["ig_log_sessions", "ig_fav_exercises", "ig_fav_creators", "ig_nutrition_target", "ig_body", "ig_theme", "ig_custom_plans", "ig_log_draft", "ig_log_last_export", "ig_rest_sec"].forEach(function (k) {
+["ig_log_sessions", "ig_fav_exercises", "ig_fav_creators", "ig_nutrition_target", "ig_body", "ig_theme", "ig_custom_plans", "ig_log_draft", "ig_log_last_export", "ig_rest_sec", "ig_active_plan"].forEach(function (k) {
   try { localStorage.removeItem(k); } catch (e) {}
 });
 
@@ -65,7 +65,7 @@ function testLog() {
     step("每组默认 3 行输入", $$(".setrow").length === $$(".lgitem").length * 3, $$(".setrow").length + " 行");
     /* v1.1 新增：无历史 → 首次训练建议 */
     step("无历史显示「首次」建议", !!$(".lgitem .sugbar") && $(".lgitem .sugbar").textContent.indexOf("首次") > -1, $(".lgitem .sugbar") ? $(".lgitem .sugbar").textContent.replace(/\s+/g, " ").slice(0, 50) : "无");
-    step("计划下拉 6 项", $("#lgPlan") && $("#lgPlan").options.length === 6, $("#lgPlan") ? $("#lgPlan").options.length + " 项" : "无");
+    step("六套课表和自由训练入口", $$("#lgPlan option:not([value=ig-free])").length === 6 && !!$("#lgPlan option[value=ig-free]"), $("#lgPlan") ? $("#lgPlan").options.length + " 项" : "无");
     step("历史初始为空态", $("#lgHistory") && $("#lgHistory").textContent.indexOf("还没有记录") > -1);
     /* v1.3 新增：组内控件点一下就会误开动作弹窗——这是 v1.2 及以前最影响记录的手感缺陷 */
     tryStep("组内点击不误开动作弹窗", function () {
@@ -87,6 +87,42 @@ function testLog() {
       step("「看要点」仍能打开动作详情", !!ov && ov.classList.contains("open"), ov ? "open=" + ov.classList.contains("open") : "无弹窗");
       if (ov && ov.querySelector(".x")) ov.querySelector(".x").click();
     });
+    tryStep("单动作切换和自动计时", function () {
+      $("#lgFocus").click();
+      step("只显示一个动作且设置已收起", $$(".lgitem:not([hidden])").length === 1 && !$("#lgSetup").open);
+      $("#lgAutoRest").click();
+      $(".lgitem .done").click();
+      step("自动计时和进度联动", !$("#restDock").hidden && $("#lgProgress progress").value === 1);
+      $("#restDockStop").click();
+      $("#lgAutoRest").click();
+      $("#lgNext").click();
+      step("切换时保留勾选和位置", $("#lgJump").value === "1" && JSON.parse(w.localStorage.getItem("ig_log_draft")).position === 1 && $$(".done.on").length === 1);
+      $("#lgPrev").click();
+      $(".lgitem .done").click();
+      $("#lgFocus").click();
+      step("返回全部动作不残留计时器", !$$(".lgitem[hidden]").length && $("#restDock").hidden);
+    });
+    tryStep("存储失败保护", function () {
+      var proto = w.Storage.prototype, setter = proto.setItem, orig = w.alert, alertMsg = "";
+      try {
+        $(".lgitem .w").value = "62.5";
+        $(".lgitem .r").value = "5";
+        $(".lgitem .w").dispatchEvent(new w.Event("input", { bubbles: true }));
+        w.alert = function (msg) { alertMsg = msg; };
+        proto.setItem = function () { throw new w.DOMException("quota", "QuotaExceededError"); };
+        $("#lgSave").click();
+        step("日志写入失败时保留表单和草稿", /保存失败/.test(alertMsg) && $(".w").value === "62.5" && !!w.localStorage.getItem("ig_log_draft") && !$$(".hist").length);
+        $(".w").dispatchEvent(new w.Event("input", { bubbles: true }));
+        step("自动暂存失败可见", /保存失败/.test($("#lgDraftState").textContent));
+      } finally {
+        proto.setItem = setter;
+        w.alert = orig;
+        var prior = w.confirm;
+        w.confirm = function () { return true; };
+        $("#lgReset").click();
+        w.confirm = prior;
+      }
+    });
     tryStep("填写并保存一次训练", function () {
       var box = $(".lgitem");
       var wi = box.querySelector(".w"), ri = box.querySelector(".r");
@@ -105,6 +141,22 @@ function testLog() {
       step("第二次保存成功（为折线图提供第 2 个点）", $$(".hist").length === 2, $$(".hist").length + " 条");
       var raw2 = w.localStorage.getItem("ig_log_sessions") || "";
       step("两条记录都在库里", raw2.indexOf("65") > -1, raw2.length + " 字符");
+    });
+    tryStep("历史记录筛选与键盘展开", function () {
+      var search = $("#historyQuery");
+      step("按月份汇总两次的容量", $("#historyMonth").options.length === 2 && /1,120/.test($("#historyResult").textContent));
+      search.value = "深蹲";
+      search.dispatchEvent(new w.Event("input"));
+      step("按动作名找到对应记录", $$(".hist:not([hidden])").length === 2);
+      search.value = "空结果测试";
+      search.dispatchEvent(new w.Event("input"));
+      step("无匹配时保留原数据", !$$(".hist:not([hidden])").length && JSON.parse(w.localStorage.getItem("ig_log_sessions")).length === 2);
+      $("#historyClear").click();
+      var header = $(".hist .hh");
+      header.click();
+      step("历史标题可通过按钮展开", header.tagName === "BUTTON" && header.getAttribute("aria-expanded") === "true" && !$(".hist .hb").hasAttribute("inert"));
+      header.click();
+      step("折叠时详情退出键盘焦点序列", $(".hist .hb").hasAttribute("inert"));
     });
     /* v16 新增：上次记录提示 + 一键沿用 */
     tryStep("上次记录提示与沿用", function () {
@@ -174,6 +226,7 @@ function testLog() {
       step("导出备份含自定义课表与体测",
         !!(js.customs && js.customs.length) && !!(js.body && js.body.length),
         "键：" + Object.keys(js).join(","));
+      step("导出的实际备份可被完整识别", w.IG_BACKUP.prepare(js).names.length === 8 && js.draft && js.draft.v === 1);
       step("导出后记录备份时间、取消警告", !$("#lgBackupState").classList.contains("warnbox") && $("#lgBackupState").textContent.indexOf("上次备份") > -1, $("#lgBackupState").textContent.replace(/\s+/g, " ").slice(0, 44));
       w.localStorage.removeItem("ig_custom_plans");
       /* 2) 清空后容量图与月历必须同步清空（alert/confirm 都要先接管，否则无头浏览器会挂在对话框上） */
@@ -204,11 +257,20 @@ function testLog() {
       step("深链动作与训练日一致（训练 B 从深蹲开始）", !!$d(".lgitem") && $d(".lgitem").getAttribute("data-lgex") === "squat", $d(".lgitem") ? $d(".lgitem").getAttribute("data-lgex") : "无");
       step("深链优先于草稿（不被旧数值覆盖）", $d(".lgitem .setrow .w").value === "", "实际「" + $d(".lgitem .setrow .w").value + "」");
       step("深链不会删掉草稿", (wDL.localStorage.getItem("ig_log_draft") || "").indexOf("42") > -1);
+      step("5×5 与 1×5 按计划预建组数", dDL.querySelectorAll('.lgitem[data-lgex="squat"] .setrow').length === 5 && dDL.querySelectorAll('.lgitem[data-lgex="deadlift"] .setrow').length === 1);
+      var oldDraft = wDL.localStorage.getItem("ig_log_draft");
+      $d(".w").value = "70";
+      $d(".w").dispatchEvent(new wDL.Event("input", { bubbles: true }));
+      step("另一节输入时不覆盖原草稿", !!$d("#takeDraft") && wDL.localStorage.getItem("ig_log_draft") === oldDraft);
       loadPage("../log.html", function (w2, d2) {
         var $2 = function (s) { return d2.querySelector(s); };
         var $$2 = function (s) { return Array.prototype.slice.call(d2.querySelectorAll(s)); };
         step("刷新后恢复草稿数值", $2(".lgitem .setrow .w").value === "42" && $2(".lgitem .setrow .r").value === "7", $2(".lgitem .setrow .w").value + "×" + $2(".lgitem .setrow .r").value);
         step("恢复草稿有提示与丢弃按钮", !$2("#lgDraftBar").hidden && !!$2("#lgDraftDiscard"), $2("#lgDraftBar").textContent.replace(/\s+/g, " ").slice(0, 40));
+        w2.confirm = function () { return false; };
+        $2("#lgDraftDiscard").click();
+        step("取消丢弃后保留草稿", !!w2.localStorage.getItem("ig_log_draft") && $2(".w").value === "42");
+        w2.confirm = function () { return true; };
         $2("#lgDraftDiscard").click();
         step("丢弃草稿后表单清空且草稿删除", $2(".lgitem .setrow .w").value === "" && !w2.localStorage.getItem("ig_log_draft"), "w=「" + $2(".lgitem .setrow .w").value + "」");
         tryStep("计划外动作（搜索 / 加入 / 保留已填数值 / 移除）", function () {
@@ -295,6 +357,21 @@ function testExercises() {
       $("#exSort").value = "default";
       $("#exSort").dispatchEvent(new w.Event("change", { bubbles: true }));
     });
+    tryStep("动作库视图与筛选", function () {
+      $('[data-view="list"]').click();
+      step("紧凑列表省略所有插图", !$(".excard .art") && $$(".excard").length === 60);
+      $('#fPart [data-v="胸"]').click();
+      var n = $$(".excard").length;
+      $('[data-view="atlas"]').click();
+      step("查看肌群时保留部位筛选", n && n < 60 && $$(".excard .art").length === n && $("#exGrid").dataset.view === "atlas");
+      step("可以渲染目标解剖区", w.IG_ATLAS_ART.for(w.FIT_EXERCISES[0]).indexOf("data-hot") > -1);
+      $('#filterToggle').click();
+      step("筛选面板折叠状态同步", $("#filterWrap").hidden && $("#filterToggle").getAttribute("aria-expanded") === "false");
+      $('#filterToggle').click();
+      $('#clearFilters').click();
+      $('[data-view="frames"]').click();
+      step("重置筛选后恢复 60 个动作", $$(".excard").length === 60 && $("#exSort").value === "default");
+    });
     step("动作线稿图示已注入", !!$(".excard .art svg") && $$(".excard .art svg").length >= 2, $$(".excard .art svg").length + " 张");
     /* v14 新增：键盘路径（此前 Enter/Space 完全无效，且 role=button 内嵌收藏按钮） */
     tryStep("动作卡键盘可达", function () {
@@ -305,6 +382,7 @@ function testExercises() {
       hit.click();
       var ov = d.getElementById("overlay");
       step("激活后打开动作弹窗", !!ov && ov.classList.contains("open"));
+      step("弹窗内提供图解直达与快速加入", !!ov.querySelector('.modal-cta a[href*="detail.html"]') && !!ov.querySelector("#quickAdd"));
       if (ov && ov.querySelector(".x")) ov.querySelector(".x").click();
     });
     step("练前热身序列 8 条", $$("#warmGrid .wrow").length === 8, $$("#warmGrid .wrow").length + " 条");
@@ -350,12 +428,37 @@ function testPlans() {
     step("打卡区块已渲染", !!$(".stampwrap"));
     step("打卡计数由日志统计（2 次）", $$(".stamp.on").length > 0 && $(".stampwrap").textContent.indexOf("2 次") > -1, $$(".stamp.on").length + " 个亮格");
     step("每节训练有「开始这节」入口", $$("#planBody .execgo").length >= 2, $$("#planBody .execgo").length + " 个");
-    /* —— 我的课表流程（v7）：用 ?noconfirm=1 让删除可测且不留 dialog —— */
-    loadPage("../plans.html?noconfirm=1", function (w2, d2) {
+    tryStep("按可训练日编号", function () {
+      var ok = true;
+      $$("#planTabs .chip").forEach(function (tab) {
+        tab.click();
+        $$("#planBody .execgo").forEach(function (a, i) {
+          var qs = new URL(a.href).searchParams;
+          if (qs.get("plan") !== tab.dataset.p || qs.get("day") !== String(i)) ok = false;
+        });
+      });
+      step("六套课表直达链接统一跳过休息日", ok);
+      $$("#planTabs .chip")[0].click();
+      var pin = $('[data-planact="pin"]');
+      pin.click();
+      step("常用计划持久化", w.localStorage.getItem("ig_active_plan") === '"beginner"' && pin.getAttribute("aria-pressed") === "true");
+      pin.click();
+      step("可取消常用计划", pin.getAttribute("aria-pressed") === "false");
+    });
+    /* 我的课表流程：仅在测试帧确认删除 */
+    loadPage("../plans.html", function (w2, d2) {
+      w2.confirm = function () { return true; };
       var $$2 = function (s) { return Array.prototype.slice.call(d2.querySelectorAll(s)); };
       var $q = function (s) { return d2.querySelector(s); };
       try {
+        $q('[data-p="strength-5x5"]').click();
         $$2('#planBody [data-planact="clone"]')[0].click();
+        var days = $$2(".dayblock");
+        var first = days[0].querySelector("[data-edi]"), second = days[1].querySelector("[data-edi]");
+        second.textContent = "4×6";
+        second.dispatchEvent(new w2.FocusEvent("focusout", { bubbles: true }));
+        var savedDays = JSON.parse(w2.localStorage.getItem("ig_custom_plans"))[0].schedule;
+        step("相同动作跨天改组次只影响当天", savedDays[0].items[0].sets === "5×5" && savedDays[1].items[0].sets === "4×6" && first.textContent === "5×5");
         step("克隆出我的课表（标签变 7）", $$2("#planTabs .chip").length === 7, $$2("#planTabs .chip").length + " 项");
         step("自定义视图带「我的课表」标记", $q("#planBody").textContent.indexOf("我的课表") > -1);
         step("组次可就地编辑（data-edi 锚点）", $$2("#planBody [data-edi]").length > 0, $$2("#planBody [data-edi]").length + " 处");
@@ -496,9 +599,12 @@ function testTrend() {
     });
     /* v1.2 新增：平台期减载建议——同一重量连续两次没到下限 → 按计划规则减 10%（种入两条 db-bench 失败记录再重载） */
     tryStep("种入平台期记录", function () {
+      var recent = new Date();
+      var lastDate = w.IG_CALC.isoLocal(recent);
+      recent.setDate(recent.getDate() - 3);
       var seeded = [
-        { id: 2, date: "2026-10-23", plan: "beginner", planName: "新手全身启航", day: "周一 · 全身 A", entries: [{ ex: "db-bench", name: "哑铃卧推", sets: [{ w: 40, r: 6 }, { w: 40, r: 6 }, { w: 40, r: 6 }] }] },
-        { id: 1, date: "2026-10-20", plan: "beginner", planName: "新手全身启航", day: "周一 · 全身 A", entries: [{ ex: "db-bench", name: "哑铃卧推", sets: [{ w: 40, r: 6 }, { w: 40, r: 6 }, { w: 40, r: 6 }] }] }
+        { id: 2, date: lastDate, plan: "beginner", planName: "新手全身启航", day: "周一 · 全身 A", entries: [{ ex: "db-bench", name: "哑铃卧推", sets: [{ w: 40, r: 6 }, { w: 40, r: 6 }, { w: 40, r: 6 }] }] },
+        { id: 1, date: w.IG_CALC.isoLocal(recent), plan: "beginner", planName: "新手全身启航", day: "周一 · 全身 A", entries: [{ ex: "db-bench", name: "哑铃卧推", sets: [{ w: 40, r: 6 }, { w: 40, r: 6 }, { w: 40, r: 6 }] }] }
       ];
       w.localStorage.setItem("ig_log_sessions", JSON.stringify(seeded));
     });
@@ -599,6 +705,8 @@ function testDetail() {
                         var vC = dH.getElementById("stCreators").textContent, vV = dH.getElementById("stVideos").textContent;
                         step("v1.2：首页统计已烘焙", /^\d+ 位$/.test(vC) && /^\d+ 条$/.test(vV), vC + " / " + vV);
                         /* ---- v12：无障碍与代码质量回归 ---- */
+                        step("首页显示本周七天和今天标记", dH.querySelectorAll("#homeWeek li").length === 7 && !!dH.querySelector('#homeWeek [aria-current="date"]'));
+                        step("首页优先续接未保存的草稿", !!dH.querySelector('#homeNext a[href="log.html"]') && /继续训练/.test(dH.querySelector("#homeNext").textContent));
                         step("v12：首页跳过链接 + #main 锚点", !!dH.querySelector("a.skip") && !!dH.querySelector("#main"), "");
                         var cur = dH.querySelector('.nav a[aria-current="page"]');
                         step("v12：导航 aria-current=page", !!cur, cur ? cur.textContent : "(无)");
@@ -638,7 +746,55 @@ function testMobileOverflow() {
     var bar = d.querySelector("#wkVol .wkbar");
     var bw = bar ? bar.getBoundingClientRect().width : 0;
     step("窄屏柱宽自适应（0 < 宽 < 30）", bw > 0 && bw < 30, bw ? bw.toFixed(1) + "px" : "无柱状图");
-    report();
+    w.localStorage.removeItem("ig_log_draft");
+    loadPage("../index.html", function (wh, dh) {
+      var sel = dh.querySelector("#homeDay"), go = dh.querySelector("#homeStart");
+      step("首页根据最新记录选中下一节", sel && sel.value === "1" && go.href.includes("day=1"));
+      sel.value = "0";
+      sel.dispatchEvent(new wh.Event("change"));
+      step("手动选择训练日同步更新链接", go.href.includes("day=0&focus=1"));
+      step("窄屏首页无横向溢出", dh.documentElement.scrollWidth <= 390);
+      tryStep("移动导航和全站搜索", function () {
+        var nav = dh.querySelector(".mobile-dock");
+        step("手机底栏可见且高亮首页", wh.getComputedStyle(nav).display === "flex" && nav.querySelector('[aria-current="page"]').getAttribute("href") === "index.html");
+        nav.querySelector("button").click();
+        var dialog = dh.querySelector("dialog");
+        step("更多菜单覆盖所有页面", dialog.open && dialog.querySelectorAll("a").length === 9);
+        dialog.close();
+        dh.dispatchEvent(new wh.KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }));
+        step("Ctrl K 打开快速搜索并聚焦", dialog.open && dh.activeElement === dialog.querySelector("input"));
+        dialog.close();
+      });
+      var sizes = [["log", 768], ["exercises", 320], ["videos", 320], ["glossary", 320]];
+      function checkSize() {
+        if (!sizes.length) {
+          loadPage("../exercises.html", function (we, de) {
+            we.localStorage.removeItem("ig_log_draft");
+            var hit = de.querySelector('.excard[data-ex="squat"] .hit');
+            hit.click();
+            de.getElementById("quickAdd").click();
+            step("从动作弹窗直接加入草稿", !!de.querySelector("#quickState a"));
+            loadPage("../log.html", function (wl, dl) {
+              step("未指定计划时单独记录自选动作", dl.querySelector("#lgPlan").value === "ig-free" && dl.querySelectorAll(".lgitem").length === 1);
+              step("手机默认定位刚添加的动作", !!dl.querySelector('.lgitem:not([hidden])[data-lgex="squat"]') && !dl.querySelector("#lgNav").hidden);
+              dl.querySelector(".lgitem .r").value = "8";
+              dl.querySelector("#lgSave").click();
+              var latest = JSON.parse(wl.localStorage.getItem("ig_log_sessions"))[0];
+              step("自由训练不会记入默认课表", latest.plan === "ig-free" && latest.entries[0].ex === "squat");
+              report();
+            }, 390);
+          }, 390);
+          return;
+        }
+        var target = sizes.shift();
+        loadPage("../" + target[0] + ".html", function (win, doc) {
+          var root = doc.documentElement;
+          step(target[0] + " " + target[1] + "px 无横向溢出", root.scrollWidth <= root.clientWidth, root.scrollWidth + "/" + root.clientWidth);
+          checkSize();
+        }, target[1]);
+      }
+      checkSize();
+    }, 390);
   }, 390);
 }
 </script>

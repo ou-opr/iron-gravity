@@ -21,7 +21,7 @@ window.FIT_PLANS.push(
   {day:"推 A（周一）", label:"胸 · 肩 · 三头", items:[{ex:"bench-press", sets:"4×6–8"},{ex:"incline-db-press", sets:"3×8–10"},{ex:"cable-fly", sets:"3×10–15"},{ex:"db-shoulder-press", sets:"3×8–10"},{ex:"lateral-raise", sets:"4×12–20"},{ex:"pushdown", sets:"3×10–15"},{ex:"overhead-ext", sets:"3×10–12"}]},
   {day:"拉 A（周二）", label:"背 · 后束 · 二头", items:[{ex:"pullup", sets:"4×6–10"},{ex:"bb-row", sets:"4×6–8"},{ex:"seated-row", sets:"3×10–12"},{ex:"face-pull", sets:"3×15–20"},{ex:"bb-curl", sets:"3×8–12"},{ex:"hammer-curl", sets:"3×10–12"}]},
   {day:"腿 A（周三）", label:"腿 · 臀 · 核心", items:[{ex:"squat", sets:"4×6–8"},{ex:"rdl", sets:"3×8–10"},{ex:"leg-press", sets:"3×10–15"},{ex:"leg-curl", sets:"3×10–12"},{ex:"calf-raise", sets:"4×12–15"},{ex:"cable-crunch", sets:"3×12–15"}]},
-  {day:"周四–周日", label:"重复一轮（6 天版）/ 休息（3 天版）", items:[{ex:"pullup", sets:"6 天版按 A 轮再来一次，可换变式"}]}],
+  {day:"周四–周日", label:"重复一轮（6 天版）/ 休息（3 天版）", items:[]}],
  progress:["6 天版：两轮之间换动作变式（如卧推换上斜哑铃）保持新鲜感","每肌群每周容量 16–20 组渐进","训练日顺序固定，保证同一模式间隔 72 小时","减脂期可砍到 3 天版 + 2 天有氧"],
  notes:["6 天版强度大：睡眠和饮食必须跟上，否则砍回 3 天","每次主项 1–2 个打头阵，孤立动作收尾"]}
 );

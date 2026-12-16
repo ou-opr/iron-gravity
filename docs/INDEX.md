@@ -1,9 +1,9 @@
 # 铁引力 IRON GRAVITY · 仓库分类索引（docs/INDEX.md）
 
-> **当前状态（1.3.0，2026-10-24）**：站点本体约 520KB（10 页 HTML + assets）；`docs/screenshots` 过程留档另计 20.8MB。
-> 回归基线（1.3.0）：`node tools/check-all.mjs` → 语法 43 ✓ / 单元测试 46 ✓ / 构建一致性 ✓ / 几何 ✓ / MAP CHECK PASS / 服务器自测 18 ✓ / 校验 ✓（60 动作·8 主张·11 文献·60 注意人群·23 退阶·60 视频）/ 外链 64·0 / **媒体验证 72 条（61 视频 oEmbed + 11 PMID）·0** / 冒烟 **162 项失败 0** / **axe 20 组合（10 页 × 深/浅）violations=0**，共 **11 项**。CI 见 `.github/workflows/verify.yml`。
+> **工作版本 v1.6.0（2026-12-16）**。10 页 HTML 与 assets 约 1.56 MiB。详见 [界面升级](REDESIGN-1.6.md) 与 [项目评估](UPGRADE-1.5.md)。
+> 本地全量回归共 11 项，含 73 项单元测试、219 项冒烟断言、20 组无障碍检查、64 条外链、61 条视频和 11 篇文献接口核验。
 > 相关文档：根 `README.md`（怎么用/怎么维护/怎么部署）· `docs/PLAN.md`（方案与逐版自审）· `docs/REVIEW-FIXES.md`（外部评审台账）· `docs/screenshots/MANIFEST.md`（截图清单）· `docs/ATTRIBUTION.md`（许可）
-> **版本口径**：对外已发布 **1.0.0 → 1.3.0**。1.0.0 之前有 5 轮内部迭代（内部编号 v14 → v18），内容已全部并入 1.0.0；那几轮的记录见 `CHANGELOG.md` 的「开发期迭代记录」，本文档不再标注内部编号。
+> **版本口径**：对外已发布 **1.0.0 → 1.4.0**。1.0.0 之前有 5 轮内部迭代（内部编号 v14 → v18），内容已全部并入 1.0.0；那几轮的记录见 `CHANGELOG.md` 的「开发期迭代记录」，本文档不再标注内部编号。
 
 > v12 说明：外部评审修复台账见 `docs/REVIEW-FIXES.md`（P0×2 / P1×5 / P2×8 逐条核验与处理：修 13 项、评审判定有误 1 项（`.mbox.err` 实为在用）、有意保留 1 项（动态模板内联样式））；
 > 新增站点级文件 `robots.txt`、`sitemap.xml`，工具 `tools/fix-review-p2.mjs`（og/apple meta + defer + manifest 相对路径，幂等可复跑）。
@@ -16,17 +16,17 @@
 ## 一、站点页面（根目录 10 页 + 站点级文件，功能主链路）
 | 文件 | 用途 |
 |---|---|
-| `index.html` | 首页（统计卡、今日动作、本周打卡、7 个模块入口） |
+| `index.html` | 首页（常用计划、草稿续接、下一节训练、本周打卡、7 个模块入口） |
 | `exercises.html` | 动作库（四行筛选含**肌群筛选**、搜索、收藏、排序、练前热身序列） |
 | `detail.html` | 动作详情（**默认面板=肌群级 atlas**，`?panel=part` 回退部位级；`?placard=0` 关说明牌层；`?wipe=1` 两帧擦拭对比（实验）；肌群图例可点、同肌群推荐、导出说明牌 SVG） |
 | `muscles.html` | **肌群总览（v11.1）**：7 个肌群族各一张肌群级解剖图 + 该族动作清单 + 直达筛选（`?fam=背` 锚点直达） |
 | `plans.html` | 训练计划 + 我的课表（克隆/就地编辑） |
 | `nutrition.html` | 饮食建议 + 一日食谱生成器 |
 | `videos.html` | 教学视频（只链不搬，64 外链有兜底） |
-| `log.html` | 日志（打卡/体测/月历/打印周报/趋势 4 图） |
+| `log.html` | 日志（单动作模式/进度/计时/打卡/体测/周报/趋势/备份） |
 | `glossary.html` | 术语表 + 12 条 FAQ（运行时注入 FAQPage JSON-LD） |
 | `evidence.html` | **证据与来源**：8 主张 × 11 文献（PMID 可核）、A/B/C 等级口径、「哪些内容不是循证的」 |
-| `sw.js` | Service Worker：页面 network-first / 资源 stale-while-revalidate；仅 http(s) 注册；`VERSION` 由 `package.json` 注入 |
+| `sw.js` | Service Worker，预缓存页面和依赖，构建时注入版本、清单与内容摘要 |
 | `partials/` + `pages.config.json` + `tools/build-pages.mjs` | **最小构建层**：`nav.part.html` / `footer.part.html` 与页面配置是唯一来源，幂等注入 10 页；`--check` 供 CI |
 | `package.json` / `.github/workflows/verify.yml` | npm scripts 与 CI（push/PR 门禁 + 每月外链复检） |
 | `robots.txt` / `sitemap.xml` | 部署用（屏蔽 docs/tools；`tools/set-domain.mjs` 一键换域名，sitemap 已 10 条） |
@@ -37,7 +37,9 @@
 `data-exercises-a~f`（60 动作）· `data-plans-a~d`（6 计划）· `data-nutrition-a~b` · `data-videos-a~d` · `data-glossary-a~b` · `data-warmup.js`（8 步热身）· `data-portions.js`（30 份量锚点）· **`data-muscles-map.js`（60 动作→肌群映射，atlas 的数据源，`map_check` 守着 0 非法 id）**
 
 ## 三、图层与逻辑 `assets/js/`（功能主链路）
-- `app.js` —— 全站逻辑（渲染/存储/主题/周容量/退阶/上次记录提示/休息计时器/atlas 默认面板+懒渲染）
+- `navigation.js` —— 快速查找、移动端导航与快捷键
+- `app.js` —— 页面逻辑（渲染/存储/主题/周容量/退阶/上次记录提示/休息计时器/atlas 默认面板+懒渲染）
+- `backup.js` —— 备份校验、导入回滚和变更提示
 - `calc.js` —— **纯函数**：BMR / 目标热量 / 宏量 / Epley 1RM / 百分比表 / 周起始 / 容量统计；`app.js` 与 `tools/unit-tests.mjs` 共用同一份实现
 - `data-evidence.js` —— **证据**：8 主张 + 11 文献（PMID 已核）+ 60 条注意人群 + 23 条退阶路径 + **60/60 动作教学视频**（每条 oEmbed 核验）
 - **`ex-art-placard.js`** —— 23 个动作帧模板（两帧·黑底白线）+ 8 部位级面板 + `keyFor` 映射
@@ -46,7 +48,7 @@
 - ~~`data-art-ai.js`~~（已删，AI 层 2026-10-15 移除）
 
 ## 四、样式与 PWA `assets/css/`（功能主链路）
-`style.css`（深浅双主题 / 图层布局 / 打印周报 @media print 独占）；`manifest.json` + `assets/img/`（favicon 512/192 图标）。
+`style.css` 负责组件、图层和打印。`interface.css` 负责响应式布局与双主题。`manifest.json` 与 `assets/img/` 提供安装信息、图标、品牌图和分享图。
 
 ## 五、许可与文档 `docs/`
 - **`ATTRIBUTION.md`** —— 图源许可盘点（OpenStax NC-SA 拒引 / Everkinetic SA 传染拒引 / 厂商版权拒引；@emmorts/body-muscles 已引入；AI 层已移除的历史记录）
@@ -69,8 +71,8 @@
 | `set-domain.mjs` | **部署** | 一键替换 canonical / og:image / sitemap / robots；幂等 |
 | `lib/chrome.mjs` | 基础设施 | 跨平台 Chrome 定位 + headless DOM 导出（`$CHROME` → 常见路径 → PATH） |
 | `check-media.mjs` | **媒体验证（新增）** | `data-evidence.js` 里的链接不经过 HTML，`check-links` 扫不到：61 条视频走 YouTube oEmbed（200 = 存在且可嵌入，并比对标题）、11 篇文献走 NCBI esummary 批量核对；退出码 1 表示有链接失效 |
-| `unit-tests.mjs` | **单元测试（新增）** | `assets/js/calc.js` 的 46 项断言（BMR / 目标热量 / 宏量 / Epley 1RM / 百分比表 / 周起始跨年 / 容量口径）；`node:assert`，零框架 |
-| `validate.mjs / selftest.mjs / check-links.mjs / serve.mjs / serve.cmd / smoke.html` | **常规测试链路** | 每批必跑（冒烟**162 项**断言；外链 64 条，限流串行复核；selftest **18** 个目标） |
+| `unit-tests.mjs` | **单元测试（新增）** | `assets/js/calc.js` 与 `backup.js` 的 73 项测试（BMR / 目标热量 / 宏量 / Epley 1RM / 百分比表 / 周起始跨年 / 容量口径）；`node:assert`，零框架 |
+| `validate.mjs / selftest.mjs / check-links.mjs / serve.mjs / serve.cmd / smoke.html` | **常规测试链路** | 每批必跑（冒烟**219 项**断言；外链 64 条，限流串行复核；selftest 覆盖 51 个预缓存文件与 sw.js） |
 | `check-all.sh` | 兼容入口 | 内部转 `node tools/check-all.mjs`；`bash tools/check-all.sh review` 仍可重出图示复核图 |
 | `audit-css-a11y.mjs` | **质量审计（新增）** | CSS 变量定义/使用一致性（防 `--fg` 类事故）、未使用类检测、逐页无障碍静态项 |
 | `fix-review-p2.mjs` / `fix-a11y-v12.mjs` | **批量修复器（v12 新增，幂等可复跑）** | 前者：og·apple meta / 外部脚本 defer / manifest 相对路径；后者：跳过链接、`#main`、图标 aria-hidden、aria-live、内联样式归一 |

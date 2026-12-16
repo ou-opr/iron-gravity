@@ -15,6 +15,7 @@
  *   node tools/build-pages.mjs --dry     只打印哪些页会变
  */
 import fs from "node:fs";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
@@ -43,15 +44,17 @@ function headHTML(p) {
     `<meta property="og:description" content="${esc(p.desc)}">`,
     `<meta property="og:type" content="website">`,
     `<meta property="og:image" content="${og}">`,
-    `<meta name="twitter:card" content="summary">`,
+    `<meta name="twitter:card" content="summary_large_image">`,
     `<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">`,
     `<link rel="manifest" href="assets/manifest.json">`,
-    `<meta name="theme-color" content="#0a0b10">`,
+    `<meta name="theme-color" content="#101112">`,
     `<link rel="apple-touch-icon" href="assets/img/icon-192.png">`,
     `<meta name="apple-mobile-web-app-capable" content="yes">`,
     `<meta name="apple-mobile-web-app-title" content="铁引力">`,
     ...(p.extraHead ? [p.extraHead] : []),
     `<link rel="stylesheet" href="assets/css/style.css">`,
+    `<link rel="stylesheet" href="assets/css/interface.css">`,
+    `<script defer src="assets/js/navigation.js"></script>`,
   ].join("\n") + "\n";
 }
 
@@ -98,27 +101,6 @@ if (CHECK && changed.length) {
   process.exitCode = 1;
 }
 
-/* ---- Service Worker 版本号：从 package.json 注入 ----
-   手改 sw.js 的 VERSION 必然会忘（改了站点但缓存还是旧的），这里统一由版本号派生。 */
-{
-  const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-  const swPath = path.join(root, "sw.js");
-  if (fs.existsSync(swPath)) {
-    const src = fs.readFileSync(swPath, "utf8");
-    const want = 'const VERSION = "v' + pkg.version + '";';
-    if (!/const VERSION = "[^"]*";/.test(src)) {
-      console.error("✗ sw.js 里找不到 VERSION 常量");
-      process.exitCode = 1;
-    } else {
-      const out = src.replace(/const VERSION = "[^"]*";/, want);
-      if (out !== src) {
-        if (CHECK) { console.error(`✗ sw.js 的 VERSION 与 package.json（${pkg.version}）不一致`); process.exitCode = 1; }
-        else { fs.writeFileSync(swPath, out, "utf8"); console.log(`  sw.js 版本 → v${pkg.version}`); }
-      }
-    }
-  }
-}
-
 /* ---- 首页统计数字烘焙（v1.2）----
    index.html 不再装载 data-videos-* / data-glossary-*（省约 30KB），但首页要显示
    「创作者/视频/术语/FAQ」四个计数。这里在构建期把数据文件在 Node 里跑一遍，
@@ -150,6 +132,37 @@ if (CHECK && changed.length) {
   }
   if (touched) {
     if (CHECK) { console.error("✗ index.html 的统计数字与数据文件不一致 —— 请运行 `node tools/build-pages.mjs` 后提交"); process.exitCode = 1; }
-    else { fs.writeFileSync(f, src, "utf8"); console.log(`  首页统计烘焙：${Object.entries(stats).map(([k, v]) => `${k}=${v}`).join(" · ")}`); }
+    else if (!DRY) { fs.writeFileSync(f, src, "utf8"); console.log(`  首页统计烘焙：${Object.entries(stats).map(([k, v]) => `${k}=${v}`).join(" · ")}`); }
+  }
+}
+
+/* 最后计算清单和内容摘要，包含同一轮刚生成的首页。 */
+{
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, "assets/manifest.json"), "utf8"));
+  const files = new Set(cfg.pages.map(p => p.slug + ".html"));
+  files.add("assets/manifest.json");
+  for (const icon of manifest.icons) files.add(path.posix.join("assets", icon.src));
+  for (const p of cfg.pages) {
+    const html = fs.readFileSync(path.join(root, p.slug + ".html"), "utf8");
+    for (const [, src] of html.matchAll(/(?:src|href)="(assets\/[^"?#]+)"/g)) files.add(src);
+  }
+  const shell = [...files].sort();
+  const hash = createHash("sha256");
+  for (const file of shell) {
+    const bytes = fs.readFileSync(path.join(root, file));
+    hash.update(file + ":" + bytes.length + ":").update(bytes);
+  }
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+  const swPath = path.join(root, "sw.js");
+  const src = fs.readFileSync(swPath, "utf8");
+  const block = 'const VERSION = "v' + pkg.version + '";\nconst REVISION = "' + hash.digest("hex").slice(0, 16)
+    + '";\nconst SHELL = ' + JSON.stringify(shell, null, 2) + ';';
+  const marker = /const VERSION = "[^"]+";[\s\S]*?const SHELL = \[[\s\S]*?\];/;
+  if (!marker.test(src)) throw new Error("sw.js 缺少离线清单");
+  const out = src.replace(marker, block);
+  if (out !== src) {
+    if (CHECK) { console.error("✗ 离线清单或摘要已过期，请运行 npm run build"); process.exitCode = 1; }
+    else if (!DRY) fs.writeFileSync(swPath, out, "utf8");
+    if (!CHECK) console.log("  sw.js → v" + pkg.version + " · 离线资源 " + shell.length + " 项");
   }
 }

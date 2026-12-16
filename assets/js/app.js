@@ -18,7 +18,7 @@ function planRefs(exId) {
 /* ---------- 本地存储（收藏 / 训练日志 / 饮食目标；不可用时优雅降级） ---------- */
 var LS = (function () {
   var ok = false;
-  try { localStorage.setItem("__ig_t", "1"); localStorage.removeItem("__ig_t"); ok = true; } catch (e) { ok = false; }
+  try { localStorage.getItem("ig_theme"); ok = true; } catch (e) { ok = false; }
   return {
     ok: ok,
     get: function (k, d) { if (!ok) return d; try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
@@ -27,12 +27,20 @@ var LS = (function () {
   };
 })();
 var FAV_EX = "ig_fav_exercises", FAV_CR = "ig_fav_creators", LOG_KEY = "ig_log_sessions", TGT_KEY = "ig_nutrition_target", CUSTOM_KEY = "ig_custom_plans";
-function favList(key) { var v = LS.get(key, []); return Object.prototype.toString.call(v) === "[object Array]" ? v : []; }
-function favHas(key, id) { return favList(key).indexOf(id) > -1; }
+var DRAFT_KEY = "ig_log_draft", PIN_KEY = "ig_active_plan";
+var FREE_PLAN = { id: "ig-free", name: "自由训练", schedule: [] };
+function logPlans() { return (window.FIT_PLANS || []).concat(storedList(CUSTOM_KEY), FREE_PLAN); }
+function storeData(key, value) {
+  if (LS.set(key, value)) return true;
+  window.alert("保存失败。请检查浏览器的存储权限和剩余空间，导出备份后再试。");
+  return false;
+}
+function storedList(key) { var v = LS.get(key, []); return Object.prototype.toString.call(v) === "[object Array]" ? v : []; }
+function favHas(key, id) { return storedList(key).indexOf(id) > -1; }
 function favToggle(key, id) {
-  var l = favList(key), i = l.indexOf(id);
+  var l = storedList(key), i = l.indexOf(id);
   if (i > -1) l.splice(i, 1); else l.push(id);
-  LS.set(key, l);
+  if (!storeData(key, l)) return i > -1;
   return i === -1;
 }
 function ensureLsNotice() {
@@ -181,7 +189,7 @@ function openOverlay(html) {
   $("#overlay").classList.add("open");
   document.body.style.overflow = "hidden";
   $("#overlay").scrollTop = 0;
-  __ovLastFocus = document.activeElement;
+  if (!__ovLastFocus) __ovLastFocus = document.activeElement;
   var fx = $("#overlayCard .x") || $("#overlayCard");
   if (fx && fx.focus) fx.focus();
 }
@@ -247,6 +255,8 @@ function openExercise(id) {
   var refs = planRefs(id);
   var h = '<h3>' + esc(ex.name) + ' <span class="lv ' + esc(ex.level) + '">' + esc(ex.level) + '</span></h3>'
     + '<div class="en">' + esc(ex.en) + ' · ' + esc(ex.equip) + ' · ' + esc((ex.parts || []).join(" / ")) + '</div>'
+    + '<div class="modal-cta"><a class="btn sm primary" href="detail.html?id=' + esc(ex.id) + '">查看图解与肌群 ↗</a>'
+    + (document.body.dataset.page === "log" ? "" : '<button id="quickAdd" type="button" class="btn sm">＋ 加入今天训练</button><span class="hint" role="status" id="quickState"></span>') + "</div>"
     + '<div class="lists">'
     + '<div class="mbox"><h5>动作要点</h5><ul>' + (ex.tips || []).map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + '</ul></div>'
     + '<div class="mbox err"><h5>常见错误</h5><ul>' + (ex.errs || []).map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + '</ul></div>'
@@ -265,8 +275,21 @@ function openExercise(id) {
       return '<a class="chip" href="plans.html#' + r.pid + '">' + esc(r.plan) + ' · ' + esc(r.day) + "</a>";
     }).join("") + "</div>";
   }
-  h += '<div class="altrow" style="margin-top:12px"><a class="btn sm" href="detail.html?id=' + esc(ex.id) + '">打开独立详情页 ↗</a></div>';
   openOverlay(h);
+  $("#overlayCard").setAttribute("aria-label", ex.name + " · 动作要点");
+  var add = $("#quickAdd");
+  if (add) add.onclick = function () {
+    var result = addToTodayDraft(ex);
+    $("#quickState").textContent = result.ok ? "已加入草稿" : result.msg;
+    if (result.ok) {
+      if ($("#homeNext")) renderHomeTraining();
+      var link = document.createElement("a");
+      link.href = "log.html";
+      link.textContent = " 去日志 →";
+      $("#quickState").appendChild(link);
+      add.disabled = true;
+    }
+  };
 }
 
 /* ---------- 全局委托：动作链接/卡片 ---------- */
@@ -280,7 +303,7 @@ function navOn() {
   var p = location.pathname.split("/").pop() || "index.html";
   $$(".nav a").forEach(function (a) {
     var h = a.getAttribute("href");
-    if (h === p || (p === "index.html" && h === "index.html")) {
+    if (h === p || (p === "detail.html" && h === "exercises.html")) {
       a.classList.add("on");
       a.setAttribute("aria-current", "page");   /* v12：当前页可被读屏播报 */
     }
@@ -288,7 +311,75 @@ function navOn() {
 }
 
 /* ---------- 首页 ---------- */
+function renderHomeTraining() {
+  var today = isoLocal(new Date());
+  var list = storedList(LOG_KEY).filter(function (s) { return s && s.date && s.date <= today; });
+  var days = IG_CALC.activityByDay(list, today, 1);
+  var month = $("#homeMonth");
+  if (month) month.textContent = today.slice(0, 4) + " / " + today.slice(5, 7);
+  var count = days.filter(function (d) { return d.sets; }).length;
+  var sets = days.reduce(function (sum, d) { return sum + d.sets; }, 0);
+  $("#homeSummary").innerHTML = "<b>" + count + "</b> 天训练<i></i><b>" + sets + "</b> 有效组";
+  $("#homeWeek").innerHTML = days.map(function (d, i) {
+    var label = d.date + (d.sets ? "，" + d.sets + " 个有效组" : d.date > today ? "，尚未开始" : "，无有效组");
+    return '<li class="' + (d.sets ? "trained" : "") + '" title="' + label + '" aria-label="' + label + '"'
+      + (d.date === today ? ' aria-current="date"' : "") + '><span>周' + "一二三四五六日"[i] + '</span>'
+      + '<b>' + (d.sets ? "✓" : +d.date.slice(-2)) + '</b></li>';
+  }).join("");
+
+  var plans = logPlans();
+  var draft = LS.get(DRAFT_KEY, null);
+  var host = $("#homeNext");
+  if (draft && draft.v === 1 && Array.isArray(draft.entries)) {
+    var owner = plans.find(function (p) { return p.id === draft.plan; });
+    var filled = draft.entries.filter(function (e) {
+      return e.sets.some(function (x) { return x.w || x.r || x.done; });
+    }).length;
+    host.innerHTML = '<div class="board-caption">' + (draft.editing ? "正在修改历史记录" : "未完成的训练") + " · " + esc(draft.date) + '</div>'
+      + '<h3>' + esc(owner ? owner.name : "临时训练") + '</h3>'
+      + '<p>已填写 ' + filled + ' 个动作 · 草稿保存在此浏览器</p>'
+      + '<a class="btn primary" href="log.html">继续' + (draft.editing ? "编辑" : "训练") + ' →</a>';
+    return;
+  }
+  var pin = LS.get(PIN_KEY, "");
+  var last = IG_CALC.recentFirst(list)[0];
+  var plan = plans.find(function (p) { return p.id === pin; })
+    || plans.find(function (p) { return last && p.id === last.plan; }) || plans[0];
+  if (!plan) return;
+  if (plan === FREE_PLAN) {
+    host.innerHTML = '<div class="board-caption">上次的训练方式</div><h3>自由训练</h3>'
+      + '<p>自行添加动作，或到计划页选择常用课表。</p>'
+      + '<a id="homeStart" class="btn primary" href="log.html?plan=ig-free">开始自由训练 →</a>';
+    return;
+  }
+  var next = IG_CALC.nextDay(plan, list), schedule = IG_CALC.trainingDays(plan);
+  var caption = pin === plan.id ? "常用计划" : last && plan.id === last.plan ? "上次的计划" : "新手起步";
+  host.innerHTML = '<div class="board-caption">' + caption + ' · <a href="plans.html#' + encodeURIComponent(plan.id) + '">' + esc(plan.name) + ' ↗</a></div>'
+    + (next < 0 ? '<p>这份课表还没有动作，可先到计划页添加。</p>' :
+      '<select id="homeDay" aria-label="选择下一节训练">' + schedule.map(function (d, i) {
+        return '<option value="' + i + '"' + (i === next ? ' selected' : '') + '>' + "下一节 · " + esc(d.label) + "（" + esc(d.day) + "）</option>";
+      }).join("") + '</select><p id="homePreview"></p>')
+    + '<a class="btn primary" id="homeStart" href="log.html">' + (next < 0 ? "自由记录" : "开始这节训练") + ' →</a>';
+  if (next < 0) {
+    $("#homeStart").href = "log.html?plan=" + encodeURIComponent(plan.id);
+    return;
+  }
+  function preview() {
+    var i = +$("#homeDay").value, items = schedule[i].items;
+    var names = items.slice(0, 2).map(function (it) { var ex = exById(it.ex); return ex ? ex.name : it.ex; });
+    $("#homePreview").textContent = names.join("、") + (items.length > 2 ? "等 " + items.length + " 个动作" : "");
+    $("#homeStart").href = "log.html?plan=" + encodeURIComponent(plan.id) + "&day=" + i + "&focus=1";
+  }
+  $("#homeDay").addEventListener("change", preview);
+  preview();
+}
+
 function initHome() {
+  renderHomeTraining();
+  window.addEventListener("pageshow", function (e) { if (e.persisted) renderHomeTraining(); });
+  window.addEventListener("storage", function (e) {
+    if ([PIN_KEY, LOG_KEY, CUSTOM_KEY, DRAFT_KEY, null].indexOf(e.key) >= 0) renderHomeTraining();
+  });
   var exs = window.FIT_EXERCISES || [], pns = window.FIT_PLANS || [];
   var set = function (id, v) { var el = $("#" + id); if (el) el.textContent = v; };
   set("stEx", exs.length + " 个"); set("stPlans", pns.length + " 套");
@@ -303,7 +394,9 @@ function initHome() {
     var G = window.FIT_GLOSSARY;
     set("stTerms", (G.terms || []).length + " 条"); set("stFaq", (G.faqs || []).length + " 条");
   }
-  var pick = exs[Math.floor(Math.random() * exs.length)];
+  var date = new Date();
+  var dayIndex = Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000);
+  var pick = exs[dayIndex % exs.length];
   var we = $("#todayEx");
   if (we && pick) {
     we.innerHTML = '<div class="card hov" data-ex="' + pick.id + '">'
@@ -316,7 +409,7 @@ function initHome() {
   }
   var wp = $("#todayPlan");
   if (wp && pns.length) {
-    var p = pns[Math.floor(Math.random() * pns.length)];
+    var p = pns[dayIndex % pns.length];
     var day = (p.schedule || []).filter(function (d) { return d.items && d.items.length; })[0] || (p.schedule || [])[0] || { day: "", label: "", items: [] };
     var names = day.items.slice(0, 3).map(function (it) { var e2 = exById(it.ex); return e2 ? e2.name : ""; }).filter(Boolean).join(" → ");
     wp.innerHTML = '<div class="card hov">'
@@ -425,20 +518,19 @@ function relatedExercises(ex, limit) {
 /* v1.4：详情页「加入今天训练」——直接写日志页那份草稿（ig_log_draft，v1 结构），
    日志页打开时按既有逻辑恢复，动作会以「计划外」卡片出现。 */
 function addToTodayDraft(ex) {
-  var DRAFT_KEY = "ig_log_draft";
   var now = new Date();
   var today = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0");
   var d = LS.get(DRAFT_KEY, null);
   var fresh = !d || d.v !== 1 || !d.entries;
   if (fresh) {
-    d = { v: 1, at: Date.now(), date: today, plan: "", day: 0, note: "", extra: [], entries: [], editing: null };
+    d = { v: 1, at: Date.now(), date: today, plan: LS.get(PIN_KEY, "") || FREE_PLAN.id, day: 0, note: "", extra: [], entries: [], editing: null };
   }
+  if (d.editing) return { ok: false, msg: "日志里有未保存的历史修改，请先处理这份草稿。" };
   var ids = (d.entries || []).map(function (en) { return en && en.ex; });
   if (ids.indexOf(ex.id) > -1) return { ok: false, msg: "这个动作已在草稿里了" };
   /* 草稿是别的日子的：问一句再改日期，别悄悄把用户昨天的进度挪到今天 */
   if (!fresh && d.date && d.date !== today) {
-    var okGo = new URLSearchParams(location.search).has("noconfirm") ||
-      window.confirm("有一份 " + d.date + " 的未保存草稿。加入后这份草稿的日期会改成今天（" + today + "），继续？");
+    var okGo = window.confirm("有一份 " + d.date + " 的未保存草稿。加入后这份草稿的日期会改成今天（" + today + "），继续？");
     if (!okGo) return { ok: false, msg: "已取消；草稿仍保留 " + d.date + " 那份" };
     d.date = today;
   }
@@ -446,6 +538,7 @@ function addToTodayDraft(ex) {
   d.entries.push({ ex: ex.id, sets: [{ w: 0, r: 0, done: false }, { w: 0, r: 0, done: false }, { w: 0, r: 0, done: false }] });
   d.extra = d.extra || [];
   if (d.extra.indexOf(ex.id) < 0) d.extra.push(ex.id);
+  d.focusEx = ex.id;
   d.at = Date.now();
   if (!LS.set(DRAFT_KEY, d)) return { ok: false, msg: "本机存储不可用——请用 serve.cmd 打开后再试" };
   return { ok: true };
@@ -543,8 +636,31 @@ function initExercises() {
     else if (st.sort === "fav") list = list.slice().sort(function (a, b) { return (favHas(FAV_EX, b.id) ? 1 : 0) - (favHas(FAV_EX, a.id) ? 1 : 0); });
     return list;
   }
+  var view = "frames";
+  var atlasObserver = window.IntersectionObserver && new IntersectionObserver(function (entries, observer) {
+    entries.forEach(function (entry) {
+      if (!entry.isIntersecting) return;
+      observer.unobserve(entry.target);
+      var ex = exById(entry.target.dataset.atlas);
+      if (ex) entry.target.innerHTML = IG_ATLAS_ART.for(ex);
+    });
+  }, { rootMargin: "300px" });
+  function exercisePicture(e) {
+    if (view === "list") return "";
+    if (view === "atlas") return atlasObserver ? "" : IG_ATLAS_ART.for(e);
+    if (!window.IG_ART) return "";
+    var key = IG_PLACARD.keyFor(IG_ART.patternOf(e), e.id);
+    return IG_PLACARD.frames(key) || IG_ART.of(e);
+  }
   function renderList() {
     var list = filtered();
+    if (atlasObserver) atlasObserver.disconnect();
+    $("#exGrid").dataset.view = view;
+    $("#viewHint").textContent = view === "atlas" ? "亮红为目标肌群，暗红为参与肌群" :
+      view === "frames" ? "动作模式示意 · 具体器械与姿势见要点" : "点动作名查看要点";
+    var active = ["part","equip","level","muscle"].filter(function (k) { return st[k] !== "全部"; });
+    $("#filterToggle").textContent = "筛选条件" + (active.length ? " · " + active.length : "");
+    if (favChip) favChip.setAttribute("aria-pressed", String(st.fav));
     var cnt = $("#exCount"); if (cnt) cnt.textContent = "共 " + list.length + " 个动作";
     var g = $("#exGrid");
     if (!list.length) { g.innerHTML = '<div class="empty">没有符合条件的动作——试试放宽筛选条件</div>'; return; }
@@ -555,16 +671,26 @@ function initExercises() {
            nested-interactive 违规。卡片本身的 data-ex 保留，鼠标路径行为不变。 */
         + '<button class="hit" type="button" data-ex="' + e.id + '" aria-label="查看「' + esc(e.name) + '」的要点、常见错误与建议组次"></button>'
         + '<div class="top"><div><h3>' + esc(e.name) + '</h3><div class="ene">' + esc(e.en) + "</div></div>"
-        + '<span class="acts"><button class="fav' + (favHas(FAV_EX, e.id) ? " on" : "") + '" data-fav="' + e.id + '" type="button" title="收藏这个动作" aria-label="收藏这个动作">★</button>'
+        + '<span class="acts"><button class="fav' + (favHas(FAV_EX, e.id) ? " on" : "") + '" data-fav="' + e.id + '" aria-pressed="' + favHas(FAV_EX, e.id) + '" type="button" title="收藏这个动作" aria-label="收藏这个动作">★</button>'
         + '<span class="lv ' + esc(e.level) + '">' + esc(e.level) + "</span></span></div>"
-        + (window.IG_ART ? '<div class="art">' + IG_ART.of(e) + "</div>" : "")
+        + (view === "list" ? "" : '<div class="art" data-atlas="' + esc(e.id) + '">' + exercisePicture(e) + "</div>")
         + '<div class="meta"><span class="tag">' + esc((e.parts || []).join("/")) + '</span><span class="tag mut">' + esc(e.equip) + "</span></div>"
         + (window.IG_MUSCLES_MAP && window.IG_MUSCLES_MAP[e.id] ? '<div class="mgtag">目标：' + esc(muscleText(e, 3)) + "</div>" : "")
         + '<div class="tip1">' + esc((e.tips || [])[0] || "") + "</div>"
         + '<div class="dose-line">' + esc(e.dose) + "</div></div>";
     }).join("");
-    scanReveal(g);   /* v13：筛选后重新观察新卡片 */
+    if (view === "atlas" && atlasObserver) {
+      $$(".art", g).forEach(function (box) { atlasObserver.observe(box); });
+    }
+    scanReveal(g);
   }
+  $(".view-switch").addEventListener("click", function (e) {
+    var button = e.target.closest("button[data-view]");
+    if (!button || button.dataset.view === view) return;
+    view = button.dataset.view;
+    $$(".view-switch button").forEach(function (b) { b.setAttribute("aria-pressed", String(b === button)); });
+    renderList();
+  });
   function renderFilters() {
     chipRow($("#fPart"), PARTS, "part");
     chipRow($("#fEquip"), EQUIPS, "equip");
@@ -585,18 +711,20 @@ function initExercises() {
   $("#filterWrap").addEventListener("click", function (e) {
     var c = e.target.closest(".chip"); if (!c) return;
     st[c.getAttribute("data-f")] = c.getAttribute("data-v");
+    var group = c.parentElement, index = Array.prototype.indexOf.call(group.children, c);
     renderFilters(); renderList();
+    group.children[index].focus({ preventScroll: true });
   });
   /* 收藏 / 排序控件（注入在搜索行下方） */
   var ctrl = document.createElement("div");
   ctrl.className = "controls";
   ctrl.innerHTML = '<span class="lb">更多</span>'
-    + '<button class="chip' + (st.fav ? " on" : "") + '" id="exFavChip" type="button">★ 只看收藏</button>'
+    + '<button class="chip' + (st.fav ? " on" : "") + '" id="exFavChip" title="只看收藏" aria-label="只看收藏" type="button">★ 只看收藏</button>'
     + '<span class="lb">排序</span>'
     + '<select id="exSort" aria-label="排序方式">'
     + '<option value="default">默认顺序</option><option value="fav">收藏优先</option><option value="name">按名称</option><option value="part">按部位</option><option value="level">按难度</option></select>';
   var tb = document.querySelector(".toolbar");
-  if (tb && tb.parentNode) tb.parentNode.insertBefore(ctrl, tb.nextSibling);
+  if (tb) tb.appendChild(ctrl);
   var favChip = document.getElementById("exFavChip");
   if (favChip) favChip.addEventListener("click", function () { st.fav = !st.fav; this.classList.toggle("on", st.fav); renderList(); });
   var sortSel = document.getElementById("exSort");
@@ -609,9 +737,26 @@ function initExercises() {
     if (!f) return;
     e.preventDefault(); e.stopPropagation();
     f.classList.toggle("on", favToggle(FAV_EX, f.getAttribute("data-fav")));
+    f.setAttribute("aria-pressed", String(f.classList.contains("on")));
+    if (st.fav || st.sort === "fav") renderList();
   });
   var inp = $("#exSearch");
   if (inp) { inp.value = st.q; inp.addEventListener("input", function () { st.q = this.value.trim(); renderList(); }); }
+  var toggle = $("#filterToggle"), filters = $("#filterWrap");
+  function toggleFilters(open) {
+    filters.hidden = !open;
+    toggle.setAttribute("aria-expanded", String(open));
+  }
+  toggleFilters(!window.matchMedia("(max-width: 760px)").matches);
+  toggle.addEventListener("click", function () { toggleFilters(filters.hidden); });
+  $("#clearFilters").addEventListener("click", function () {
+    st.part = st.equip = st.level = st.muscle = "全部";
+    inp.value = st.q = "";
+    sortSel.value = st.sort = "default";
+    st.fav = false;
+    favChip.classList.remove("on");
+    renderFilters(); renderList();
+  });
   renderFilters(); renderList();
   /* 练前热身序列（v5）*/
   var WM = window.FIT_WARMUP || [];
@@ -635,15 +780,17 @@ function weekKeyOf(dateStr) {
 function planStampHTML(p) {
   var all = LS.get("ig_log_sessions", []);
   var arr = Object.prototype.toString.call(all) === "[object Array]" ? all : [];
-  var s = arr.filter(function (x) { return x.plan === p.id && x.date; });
+  var today = isoLocal(new Date());
+  var s = arr.filter(function (x) { return x.plan === p.id && x.date && x.date <= today; });
   var wk = {};
   s.forEach(function (x) { var w = weekKeyOf(x.date); if (w) wk[w] = (wk[w] || 0) + 1; });
-  var keys = Object.keys(wk).sort();
-  var thisW = weekKeyOf(isoLocal(new Date()));   /* v14：toISOString 是 UTC，北京时间 0–8 点会算成上一周 */
-  var dots = keys.slice(-8).map(function (w) {
-    return '<span class="stamp' + (wk[w] ? " on" : "") + '" title="' + w + " 当周 " + wk[w] + ' 次">' + (wk[w] || "·") + "</span>";
+  var monday = IG_CALC.weekStart(isoLocal(new Date()));
+  var dots = Array.from({ length: 8 }, function (_, i) {
+    var date = new Date(monday);
+    date.setDate(date.getDate() - (7 - i) * 7);
+    var w = isoLocal(date);
+    return '<span class="stamp' + (wk[w] ? " on" : "") + '" title="' + w + " 当周 " + (wk[w] || 0) + ' 次">' + (wk[w] || "·") + "</span>";
   });
-  if (keys.indexOf(thisW) < 0) dots.unshift('<span class="stamp" title="本周还没开练">·</span>');
   return '<div class="stampwrap"><div class="sh"><b>训练打卡</b>'
     + '<span class="hint">由日志数据自动统计 · 近 8 周</span>'
     + (s.length ? '<span class="hint num">这套计划已练 <b style="color:var(--acc)">' + s.length + "</b> 次</span>"
@@ -659,44 +806,50 @@ function initPlans() {
   /* —— 我的课表（v7：克隆 + 本机保存 + 项级编辑）—— */
   var customs = [];
   function loadCustoms() { var v = LS.get(CUSTOM_KEY, []); customs = Object.prototype.toString.call(v) === "[object Array]" ? v : []; }
-  function saveCustoms() { LS.set(CUSTOM_KEY, customs); }
+  function saveCustoms() {
+    if (storeData(CUSTOM_KEY, customs)) return true;
+    loadCustoms();
+    show(location.hash.slice(1), false);
+    return false;
+  }
   loadCustoms();
   function findPlan(id) { return plans.concat(customs).filter(function (x) { return x.id === id; })[0]; }
   function isCustom(p) { return !!customs.filter(function (x) { return x.id === p.id; }).length; }
-  function itemHTML(it, pid) {
+  function itemHTML(it, pid, di, ii) {
     var e = exById(it.ex);
-    var name = e ? '<span class="exlink" data-ex="' + e.id + '">' + esc(e.name) + "</span>" : esc(it.ex);
+    var name = e ? '<button type="button" class="exlink" data-ex="' + e.id + '">' + esc(e.name) + "</button>" : esc(it.ex);
     var custom = isCustom({ id: pid });
-    var sx = custom ? '<span class="sx" contenteditable="true" data-edi="' + esc(pid) + '|' + esc(it.ex) + '" title="点击改组次，回车/失焦保存">' + esc(it.sets) + "</span>"
+    var sx = custom ? '<span class="sx" contenteditable="true" data-edi="' + esc(pid) + '|' + di + '|' + ii + '" title="点击改组次，回车/失焦保存">' + esc(it.sets) + "</span>"
       : '<span class="sx">' + esc(it.sets) + "</span>";
-    var del = custom ? ' <button class="xdel" data-planact="delitem" data-plan="' + esc(pid) + '" data-del-ex="' + esc(it.ex) + '" type="button" title="从课表删除这个动作">✕</button>' : "";
+    var del = custom ? ' <button class="xdel" data-planact="delitem" data-plan="' + esc(pid) + '" data-day="' + di + '" data-item="' + ii + '" data-del-ex="' + esc(it.ex) + '" type="button" title="从课表删除这个动作">✕</button>' : "";
     return "<li><span>" + name + "</span>" + sx + del + "</li>";
   }
-  function dayHTML(d, pid, di) {
+  function dayHTML(d, pid, di, trainingIndex) {
     var has = d.items && d.items.length;
-    var inner = has ? "<ul>" + d.items.map(function (it) { return itemHTML(it, pid); }).join("") + "</ul>" : "";
+    var inner = has ? "<ul>" + d.items.map(function (it, ii) { return itemHTML(it, pid, di, ii); }).join("") + "</ul>" : "";
     var custom = isCustom({ id: pid });
     if (custom) inner += '<div class="addrow"><select class="asel" aria-label="选择要加入的动作">' + (window.FIT_EXERCISES || [])
       .map(function (e2) { return '<option value="' + esc(e2.id) + '">' + esc(e2.name) + "（" + esc((e2.parts || []).join("/")) + "）</option>"; }).join("")
       + '</select><input class="asets" type="text" value="3×10" aria-label="组次，如 3×10"><button class="btn sm" data-planact="additem" data-plan="' + esc(pid) + '" data-day="' + di + '" type="button">＋ 加入</button></div>';
-    var go = has ? '<a class="btn sm execgo" data-planact="goday" data-plan="' + esc(pid) + '" data-day="' + di
-      + '" type="button" href="#">开始这节训练 →</a>' : "";
+    var go = has ? '<a class="btn sm execgo" href="log.html?plan=' + encodeURIComponent(pid) + '&amp;day=' + trainingIndex + '">开始这节训练 →</a>' : "";
     return '<div class="dayblock day' + (has ? "" : " rest") + '"><div class="dh"><span class="d">' + esc(d.day) + '</span><span class="l">' + esc(d.label) + '</span><span class="n">'
-      + (has ? d.items.length + " 个动作 · " + go : "恢复日") + "</span></div>" + inner + "</div>";
+      + (has ? d.items.length + " 个动作 · " + go : "其他安排") + "</span></div>" + inner + "</div>";
   }
   function planHTML(p) {
     var custom = isCustom(p);
+    var pinned = LS.get(PIN_KEY, "") === p.id;
+    var days = IG_CALC.trainingDays(p);
     var head = '<div class="plan-head"><div>'
       + '<h2 style="font-size:26px;font-weight:900;margin-bottom:8px">' + esc(p.name) + (custom ? ' <span class="tag" style="font-size:12px;vertical-align:3px">我的课表</span>' : "") + "</h2>"
       + '<p style="color:var(--mut);font-size:14.5px;line-height:1.8">' + esc(p.desc) + "</p>"
       + '<div class="callout info" style="margin-top:14px"><b>适合谁：</b>' + esc(p.fit) + "</div>"
       + '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;align-items:center">'
-      + '<button class="btn sm primary" data-planact="print" type="button">打印这份课表</button>'
-      + '<button class="btn sm" data-planact="log" type="button">去日志里记录 →</button>'
-      + "<a class=\"btn sm\" href=\"log.html#" + esc(p.id) + "\">直接空记录 →</a>"
+      + '<button class="btn sm primary" data-planact="pin" data-plan="' + esc(p.id) + '" aria-pressed="' + pinned + '" type="button">' + (pinned ? '已设为常用 · 取消' : '设为常用计划') + '</button>'
+      + '<button class="btn sm" data-planact="print" type="button">打印这份课表</button>'
+      + '<a class="btn sm" href="log.html?plan=' + encodeURIComponent(p.id) + '">去日志里记录 →</a>'
       + (custom
         ? '<button class="btn sm" data-planact="delplan" data-plan="' + esc(p.id) + '" type="button">删除本课表</button>'
-        : '<input id="cloneName" type="text" placeholder="副本名（可留空默认加 · 我的副本）" style="max-width:250px"><button class="btn sm" data-planact="clone" data-plan="' + esc(p.id) + '" type="button">复制为我的课表 ↗</button>');
+        : '<input id="cloneName" type="text" aria-label="副本名称" placeholder="副本名称（可留空）"><button class="btn sm" data-planact="clone" data-plan="' + esc(p.id) + '" type="button">复制为我的课表 ↗</button>');
     head += "</div>";
     head += '</div><div class="plan-meta card">'
       + '<div class="row"><span class="k">训练频率</span><span class="v">' + esc(p.freq) + "</span></div>"
@@ -706,7 +859,7 @@ function initPlans() {
       + "</div></div>"
       + planStampHTML(p)
       + '<h3 style="font-size:17px;font-weight:900;margin:26px 0 12px">每周安排</h3>'
-      + (p.schedule || []).map(function (d, i) { return dayHTML(d, p.id, i); }).join("")
+      + (p.schedule || []).map(function (d, i) { return dayHTML(d, p.id, i, days.indexOf(d)); }).join("")
       + '<div class="grid g2" style="margin-top:24px">'
       + '<div class="card"><h3 style="margin-bottom:10px">渐进规则</h3><ul class="plist">' + (p.progress || []).map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul></div>"
       + '<div class="card"><h3 style="margin-bottom:10px">注意事项</h3><ul class="plist">' + (p.notes || []).map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul></div>"
@@ -717,7 +870,7 @@ function initPlans() {
   function show(id, scroll) {
     var p = findPlan(id) || plans[0];
     body.innerHTML = planHTML(p);
-    $$("#planTabs .chip").forEach(function (c) { c.classList.toggle("on", c.getAttribute("data-p") === p.id); });
+    $$("#planTabs .chip").forEach(function (c) { c.classList.toggle("on", c.getAttribute("data-p") === p.id); c.setAttribute("aria-pressed", String(c.classList.contains("on"))); });
     if (location.hash.slice(1) !== p.id) history.replaceState(null, "", "#" + p.id);
     /* v13：训练日卡片依次入场 */
     $$(".dayblock", body).forEach(function (d, i) {
@@ -731,8 +884,10 @@ function initPlans() {
     if (scroll) body.scrollIntoView({ behavior: prefersReduced() ? "auto" : "smooth", block: "start" });
   }
   function renderTabs() {
-    tabs.innerHTML = plans.concat(customs).map(function (p) {
-      return '<button class="chip" data-p="' + esc(p.id) + '">' + esc(p.name) + (isCustom(p) ? " ✎" : "") + "</button>";
+    tabs.innerHTML = plans.concat(customs).map(function (p, i) {
+      return '<button class="chip" type="button" data-p="' + esc(p.id) + '">'
+        + '<span class="plan-no" aria-hidden="true">' + String(i + 1).padStart(2, "0") + '</span>'
+        + '<span>' + esc(p.name) + (isCustom(p) ? " ✎" : "") + '<small>' + esc(p.level || "自定义") + " · " + esc(p.freq || "") + "</small></span></button>";
     }).join("");
   }
   renderTabs();
@@ -746,11 +901,11 @@ function initPlans() {
     if (!t) return;
     var act = t.getAttribute("data-planact");
     if (act === "print") { e.preventDefault(); window.print(); return; }
-    if (act === "log") { location.href = "log.html#" + (location.hash.slice(1) || plans[0].id); return; }
-    if (act === "goday") {
-      e.preventDefault();
-      location.href = "log.html?plan=" + encodeURIComponent(t.getAttribute("data-plan"))
-        + "&day=" + encodeURIComponent(t.getAttribute("data-day") || "0");
+    if (act === "pin") {
+      var pinned = t.getAttribute("aria-pressed") === "true";
+      if (!storeData(PIN_KEY, pinned ? "" : t.getAttribute("data-plan"))) return;
+      t.setAttribute("aria-pressed", String(!pinned));
+      t.textContent = pinned ? "设为常用计划" : "已设为常用 · 取消";
       return;
     }
     if (act === "clone") {
@@ -760,21 +915,25 @@ function initPlans() {
       cp.id = "my-" + Date.now();
       cp.name = nm || (src.name + " · 我的副本");
       cp.desc = "由「" + src.name + "」复制——组次可直接点改、动作可加可删，改动自动保存到本机。";
-      customs.push(cp); saveCustoms(); renderTabs(); show(cp.id, true);
+      customs.push(cp); if (!saveCustoms()) return; renderTabs(); show(cp.id, true);
       return;
     }
     if (act === "delplan") {
       var did = t.getAttribute("data-plan");
-      if (!new URLSearchParams(location.search).has("noconfirm") && !window.confirm("删除这份课表？（不可恢复）")) return;
+      if (!window.confirm("删除这份课表？（不可恢复）")) return;
       customs = customs.filter(function (x) { return x.id !== did; });
-      saveCustoms(); renderTabs(); show(plans[0].id, false);
+      if (!saveCustoms()) return;
+      if (LS.get(PIN_KEY, "") === did) LS.del(PIN_KEY);
+      renderTabs(); show(plans[0].id, false);
       return;
     }
     if (act === "delitem") {
       var did2 = t.getAttribute("data-plan"), dex = t.getAttribute("data-del-ex");
       var owner = customs.filter(function (x) { return x.id === did2; })[0];
       if (!owner) return;
-      (owner.schedule || []).forEach(function (dd2) { dd2.items = (dd2.items || []).filter(function (it) { return it.ex !== dex; }); });
+      var day = owner.schedule[+t.getAttribute("data-day")], index = +t.getAttribute("data-item");
+      if (!day || !day.items[index] || day.items[index].ex !== dex) return;
+      day.items.splice(index, 1);
       saveCustoms(); show(did2, false);
       return;
     }
@@ -787,6 +946,10 @@ function initPlans() {
       var di3 = parseInt(t.getAttribute("data-day"), 10) || 0;
       var dObj = (owner2.schedule || [])[di3];
       if (sel && dObj) {
+        if ((dObj.items || []).some(function (it) { return it.ex === sel.value; })) {
+          window.alert("本节已有这个动作，可以直接修改组次。");
+          return;
+        }
         dObj.items = (dObj.items || []).concat([{ ex: sel.value, sets: (setsv && setsv.value.trim()) || "3×10" }]);
         saveCustoms(); show(did3, false);
       }
@@ -796,15 +959,18 @@ function initPlans() {
   /* 组次就地编辑（focusout 捕捉失焦保存） */
   body.addEventListener("focusout", function (e) {
     var el = e.target.closest("[data-edi]"); if (!el) return;
-    var pp = el.getAttribute("data-edi").split("|"), pid = pp[0], exid = pp[1];
+    var pp = el.getAttribute("data-edi").split("|"), pid = pp[0];
     var val = (el.textContent || "").trim() || "3×10";
     var owner = customs.filter(function (x) { return x.id === pid; })[0];
     if (!owner) return;
-    var touched = false;
-    (owner.schedule || []).forEach(function (dd) {
-      (dd.items || []).forEach(function (it) { if (it.ex === exid && !touched) { it.sets = val; touched = true; } });
-    });
-    if (touched) { saveCustoms(); el.textContent = val; }
+    var day = owner.schedule[+pp[1]], item = day && day.items[+pp[2]];
+    if (item) { item.sets = val; if (saveCustoms()) el.textContent = val; }
+  });
+  body.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && !e.isComposing && e.target.matches("[data-edi]")) {
+      e.preventDefault();
+      e.target.blur();
+    }
   });
   /* 30 秒选计划 */
   var pk = { exp: "new", days: "2-3", goal: "gain" };
@@ -831,11 +997,11 @@ function initPlans() {
         return;
       }
       var b = e.target.closest("[data-goto]");
-      if (b) show(b.getAttribute("data-goto"), true);
+      if (b) { pkWrap.open = false; show(b.getAttribute("data-goto"), true); }
     });
   }
   window.addEventListener("hashchange", function () { var id = location.hash.slice(1); if (id) show(id, false); });
-  show(location.hash.slice(1) || plans[0].id, false);
+  show(location.hash.slice(1) || LS.get(PIN_KEY, "") || plans[0].id, false);
 }
 
 /* ---------- 饮食营养页（3/3 之一） ---------- */
@@ -857,9 +1023,9 @@ function initNutrition() {
     if (savedTgt.goal) goal.value = savedTgt.goal;
   }
   window.__igSaveTarget = function () {
-    LS.set(TGT_KEY, { gender: g.value, age: +a.value, height: +h.value, weight: +w.value, act: act.value, goal: goal.value, savedAt: new Date().toISOString() });
+    var saved = storeData(TGT_KEY, { gender: g.value, age: +a.value, height: +h.value, weight: +w.value, act: act.value, goal: goal.value, savedAt: new Date().toISOString() });
     var m = document.getElementById("tgtMsg");
-    if (m) m.textContent = "已保存 ✓ 下次打开自动带出";
+    if (m) m.textContent = saved ? "已保存 ✓ 下次打开自动带出" : "保存失败";
   };
   function igRing(pK, fK, cK) {
     var total = pK + fK + cK || 1, R = 42, C = 2 * Math.PI * R, off = 0;
@@ -877,8 +1043,8 @@ function initNutrition() {
         + ' 60 60)" style="--len:' + len.toFixed(1) + ';--circ:' + C.toFixed(1) + '"/>';
       off += len;
     });
-    return out + '<text class="lt1" x="60" y="58" text-anchor="middle" font-size="19" font-weight="800">' + Math.round(total) + '</text>'
-      + '<text class="lt2" x="60" y="74" text-anchor="middle" font-size="10.5">kcal 分配</text></svg>';
+    return out + '<text class="lt1" x="60" y="58" text-anchor="middle" font-size="13" font-weight="800">宏量营养</text>'
+      + '<text class="lt2" x="60" y="74" text-anchor="middle" font-size="10.5">热量占比</text></svg>';
   }
   function calc() {
     if (!g || !res) return;
@@ -895,11 +1061,8 @@ function initNutrition() {
         ? "建议每周增 " + (wt * 0.0025).toFixed(1) + "–" + (wt * 0.005).toFixed(1) + " kg，别贪快"
         : "维持体重：先把训练和蛋白做扎实";
     res.innerHTML = '<div class="big"><div class="v num">' + kcal + '</div><div class="k">目标每日热量（kcal）</div></div>'
-      + '<div class="stat"><div class="v num">' + protein + ' g</div><div class="k">蛋白质（' + (goal.value === "cut" ? "2.2" : "1.8") + ' g/kg）</div></div>'
-      + '<div class="stat"><div class="v num">' + fat + ' g</div><div class="k">脂肪（' + (goal.value === "cut" ? "0.9" : "1.0") + ' g/kg）</div></div>'
-      + '<div class="stat"><div class="v num">' + carb + ' g</div><div class="k">碳水（剩余热量）</div></div>'
       + '<div class="callout ok" style="grid-column:1/-1">' + esc(rate) + '。BMR ≈ ' + Math.round(bmr) + ' · TDEE ≈ ' + Math.round(tdee) + '（Mifflin-St Jeor 公式）</div>'
-      + '<div class="callout" style="grid-column:1/-1;background:rgba(255,255,255,.035);border-color:var(--line)">'
+      + '<div class="macro-panel">'
       + '<div class="ring">' + igRing(protein * 4, fat * 9, carb * 4)
       + '<div class="lg2">'
       + '<div class="i"><span class="dot" style="background:var(--acc)"></span>蛋白质 <b>' + protein + ' g</b> · ' + Math.round(protein * 4 / (kcal || 1) * 100) + '% 热量</div>'
@@ -1094,6 +1257,8 @@ function initVideos() {
       return '<button class="chip' + (st.topic === t ? " on" : "") + '" data-tp="' + esc(t) + '">' + esc(t) + "</button>";
     }).join("");
   }
+  var mobileFilters = $("#vAdvanced");
+  if (mobileFilters) mobileFilters.open = !window.matchMedia("(max-width:760px)").matches;
   var fw = $("#vFilters");
   if (fw) fw.addEventListener("click", function (e) {
     var c = e.target.closest(".chip"); if (!c) return;
@@ -1136,27 +1301,27 @@ function initVideos() {
   ctrl.innerHTML = '<span class="lb">更多</span>'
     + '<button class="chip' + (st.fav ? " on" : "") + '" id="vFavChip" type="button">★ 只看收藏</button>';
   var tbEl = document.querySelector(".toolbar");
-  if (tbEl && tbEl.parentNode) tbEl.parentNode.insertBefore(ctrl, tbEl.nextSibling);
+  if (tbEl) tbEl.appendChild(ctrl);
   var vfc = document.getElementById("vFavChip");
-  if (vfc) vfc.addEventListener("click", function () { st.fav = !st.fav; this.classList.toggle("on", st.fav); render(); });
+  if (vfc) vfc.setAttribute("aria-pressed", String(st.fav));
+  if (vfc) vfc.addEventListener("click", function () { st.fav = !st.fav; this.classList.toggle("on", st.fav); this.setAttribute("aria-pressed", String(st.fav)); render(); });
   $("#vGrid").addEventListener("click", function (e) {
     var f = e.target.closest("[data-favc]");
     if (!f) return;
     e.preventDefault(); e.stopPropagation();
     f.classList.toggle("on", favToggle(FAV_CR, f.getAttribute("data-favc")));
+    if (st.fav) render();
   });
   renderFilters(); render();
 }
 
 /* ---------- 训练日志页 ---------- */
 function initLog() {
-  var customsQ = LS.get(CUSTOM_KEY, []);
-  customsQ = Object.prototype.toString.call(customsQ) === "[object Array]" ? customsQ : [];
-  var exs = window.FIT_EXERCISES || [], plans = (window.FIT_PLANS || []).concat(customsQ);
+  var exs = window.FIT_EXERCISES || [], plans = logPlans();
   var dateEl = $("#lgDate"), planEl = $("#lgPlan"), dayEl = $("#lgDay"), itemsEl = $("#lgItems"),
     sumEl = $("#lgSummary"), noteEl = $("#lgNote"), histEl = $("#lgHistory");
   if (!plans.length || !itemsEl) return;
-  var DRAFT_KEY = "ig_log_draft", BACKUP_KEY = "ig_log_last_export", REST_KEY = "ig_rest_sec";
+  var BW_KEY = "ig_body", BACKUP_KEY = "ig_log_last_export", REST_KEY = "ig_rest_sec";
   var draftBar = $("#lgDraftBar"), editBar = $("#lgEditBar"), draftState = $("#lgDraftState"), saveBtn = $("#lgSave");
   var extras = [];            /* 计划外动作 id，按加入顺序 */
   var editing = null;         /* { id, index }：正在修改的历史记录 */
@@ -1169,23 +1334,90 @@ function initLog() {
   setDraftState("");
 
   function renderPlanOptions() {
-    planEl.innerHTML = plans.map(function (p) { return '<option value="' + p.id + '">' + esc(p.name) + "</option>"; }).join("");
+    planEl.innerHTML = plans.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.name) + "</option>"; }).join("");
   }
   renderPlanOptions();
   var hashPlan = location.hash.slice(1);
   var qs = new URLSearchParams(location.search);
   var qPlan = qs.get("plan") || "";
+  if (!plans.some(function (p) { return p.id === qPlan; })) qPlan = "";
   var qDay = parseInt(qs.get("day"), 10);
-  var wantPlan = qPlan || hashPlan;
+  var wantPlan = qPlan || (plans.some(function (p) { return p.id === hashPlan; }) && hashPlan) || LS.get(PIN_KEY, "");
   if (wantPlan && plans.filter(function (p) { return p.id === wantPlan; }).length) planEl.value = wantPlan;
   function currentPlan() { return plans.filter(function (p) { return p.id === planEl.value; })[0] || plans[0]; }
-  function trainingDays(p) { return (p.schedule || []).filter(function (d) { return d.items && d.items.length; }); }
+  var trainingDays = IG_CALC.trainingDays;
   /* v1.3：原先用 Date.now() 当 id，连续快速保存会撞号 → 编辑时改错记录 */
   function newId() { return Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8); }
-  function renumber(box) { $$(".setrow", box).forEach(function (r, i) { var ix = $(".idx", r); if (ix) ix.textContent = i + 1; }); }
+  var focused = qs.has("focus") ? qs.get("focus") === "1" : window.matchMedia("(max-width:520px)").matches;
+  var position = 0;
+  var focusBtn = $("#lgFocus"), jump = $("#lgJump"), nav = $("#lgNav"), autoRest = $("#lgAutoRest");
+  var startRest, stopRest, setup = $("#lgSetup");
+  var sectionSelect = $("#logSections");
+  $$(".jump-links a").forEach(function (link) {
+    sectionSelect.add(new Option(link.textContent, link.hash));
+  });
+  sectionSelect.addEventListener("change", function () {
+    var target = document.getElementById(sectionSelect.value.slice(1));
+    if (target) {
+      target.tabIndex = -1;
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: "start", behavior: prefersReduced() ? "instant" : "smooth" });
+    }
+    sectionSelect.selectedIndex = 0;
+  });
+  function setupTitle() {
+    var day = trainingDays(currentPlan())[+dayEl.value || 0];
+    $("#lgSetupLabel").textContent = setup.open ? "日期与课表" :
+      (dateEl.value || "日期") + "　" + currentPlan().name + (day ? " · " + day.label : "");
+  }
+  dateEl.addEventListener("change", setupTitle);
+  setup.addEventListener("toggle", setupTitle);
+  function renderProgress() {
+    if (!focused) return;
+    var rows = $$(".setrow", itemsEl), done = $$(".done.on", itemsEl).length;
+    $("#lgProgress").innerHTML = '<progress aria-label="本次勾选进度" value="' + done + '" max="' + (rows.length || 1) + '"></progress>'
+      + '<span>已勾选 ' + done + " / " + rows.length + " 组</span>";
+  }
+  function showPosition(index) {
+    var boxes = $$(".lgitem", itemsEl);
+    position = Math.max(0, Math.min(index, boxes.length - 1));
+    focusBtn.disabled = !boxes.length;
+    focusBtn.setAttribute("aria-pressed", String(focused));
+    focusBtn.textContent = focused ? "显示全部动作" : "单动作模式";
+    nav.hidden = !focused || !boxes.length;
+    if (document.body.classList.contains("in-workout") !== !nav.hidden) {
+      document.body.classList.toggle("in-workout", !nav.hidden);
+      setup.open = nav.hidden;
+    }
+    setupTitle();
+    boxes.forEach(function (box, i) { box.hidden = focused && i !== position; });
+    jump.value = position;
+    $("#lgPrev").disabled = position === 0;
+    $("#lgNext").disabled = position >= boxes.length - 1;
+    renderProgress();
+  }
+  function switchPosition(index) {
+    showPosition(index);
+    if (draftHasContent()) saveDraft();
+  }
+  focusBtn.addEventListener("click", function () { focused = !focused; switchPosition(position); });
+  $("#lgPrev").addEventListener("click", function () { switchPosition(position - 1); });
+  $("#lgNext").addEventListener("click", function () { switchPosition(position + 1); });
+  jump.addEventListener("change", function () { switchPosition(+jump.value); });
+  function renumber(box) {
+    $$(".setrow", box).forEach(function (r, i) {
+      var label = "第 " + (i + 1) + " 组";
+      $(".idx", r).textContent = i + 1;
+      $(".w", r).setAttribute("aria-label", label + "重量");
+      $(".r", r).setAttribute("aria-label", label + "次数");
+      $(".done", r).setAttribute("aria-label", label + "完成");
+      $(".done", r).setAttribute("aria-pressed", String($(".done", r).classList.contains("on")));
+      $(".del", r).setAttribute("aria-label", "删除" + label);
+    });
+  }
   /* v16：查该动作最近一/两次记录（v1.2：带上上次用于平台期减载判定） */
   function lastTwoFor(exId) {
-    var arr = sessions(), out = [];
+    var arr = previousSessions, out = [];
     for (var i = 0; i < arr.length && out.length < 2; i++) {
       var hit = null;
       (arr[i].entries || []).forEach(function (en) { if (en.ex === exId && !hit) hit = en; });
@@ -1206,9 +1438,9 @@ function initLog() {
     var row = document.createElement("div");
     row.className = "setrow";
     row.innerHTML = '<span class="idx">' + n + "</span>"
-      + '<input type="number" class="w" step="2.5" min="0" placeholder="' + phW + '" aria-label="第 ' + n + ' 组重量">'
+      + '<input type="number" class="w" step="any" inputmode="decimal" min="0" placeholder="' + phW + '" aria-label="第 ' + n + ' 组重量">'
       + '<span class="u">kg ×</span>'
-      + '<input type="number" class="r" min="0" placeholder="' + phR + '" aria-label="第 ' + n + ' 组次数">'
+      + '<input type="number" class="r" inputmode="numeric" min="0" placeholder="' + phR + '" aria-label="第 ' + n + ' 组次数">'
       + '<span class="u">次</span>'
       + '<button class="done" type="button" title="标记这组完成">✓</button>'
       + '<button class="del" type="button" title="删除这组">✕</button>';
@@ -1231,7 +1463,7 @@ function initLog() {
   }
   function applyValues(box, sets) {
     if (!sets || !sets.length) return;
-    while ($$(".setrow", box).length < Math.max(3, sets.length)) addSet(box);
+    while ($$(".setrow", box).length < sets.length) addSet(box);
     var rows = $$(".setrow", box);
     sets.forEach(function (s, i) {
       if (!rows[i]) return;
@@ -1247,11 +1479,13 @@ function initLog() {
     $$(".lgitem", itemsEl).forEach(function (box) {
       $$(".setrow", box).forEach(function (r) {
         var w = parseFloat($(".w", r).value) || 0, rr = parseFloat($(".r", r).value) || 0;
-        if (w > 0 || rr > 0) { sets++; vol += w * rr; reps += rr; }
+        if (w > 0 || rr > 0 || $(".done", r).classList.contains("on")) { sets++; vol += w * rr; reps += rr; }
       });
     });
-    sumEl.innerHTML = "<b>本次合计：</b>" + sets + " 组 · 总容量 " + Math.round(vol) + " kg · 总次数 " + reps
-      + (sets ? "" : '<span class="dim">（填上重量和次数会自动统计）</span>');
+    renderProgress();
+    sumEl.innerHTML = '<div><span>本次组数</span><b>' + sets + ' <small>组</small></b></div>'
+      + '<div><span>总容量</span><b>' + Math.round(vol).toLocaleString("zh-CN") + ' <small>kg</small></b></div>'
+      + '<div><span>总次数</span><b>' + reps + ' <small>次</small></b></div>';
   }
   function itemHtml(it, idx, isExtra) {
     var e = exById(it.ex);
@@ -1259,7 +1493,7 @@ function initLog() {
     var last = lasts[0] || null;
     var lastAttr = last ? ' data-last="' + encodeURIComponent(JSON.stringify(last.sets)) + '"' : "";
     var lastBar = last
-      ? '<div class="lastbar"><span class="lt">上次 ' + esc(last.date) + "：" + last.sets.map(function (x) { return (x.w || 0) + "×" + (x.r || 0); }).join(" / ")
+      ? '<div class="lastbar"><span class="lt">上次 ' + esc(last.date) + "：" + last.sets.map(function (x) { return esc(x.w || 0) + "×" + esc(x.r || 0); }).join(" / ")
         + '</span><button class="btn sm uselast" type="button" title="把上次的重量与次数填进右边各行">沿用上次</button></div>'
       : "";
     var dose = e && e.dose ? String(e.dose).split("·")[0].trim() : "";
@@ -1268,12 +1502,12 @@ function initLog() {
        v1.2：传入上上次记录，同一重量连续两次没到下限时按计划规则建议减载 */
     var sug = window.IG_CALC && IG_CALC.progression ? IG_CALC.progression(sugTarget, last && last.sets, lasts[1] && lasts[1].sets) : null;
     var sugBar = sug
-      ? '<div class="sugbar"><span class="sg">💡 ' + esc(sug.msg) + "</span>"
+      ? '<div class="sugbar"><span class="sg">' + esc(sug.msg) + "</span>"
         + (sug.w > 0 ? '<button class="btn sm sugfill" type="button" data-w="' + sug.w + '" title="把建议重量填进右边各行（次数自己填，做到上限再加重）">填入建议重量</button>' : "")
         + "</div>"
       : "";
     var meta = isExtra
-      ? '<span class="tag o">计划外</span>' + (dose ? '<span class="t">参考 ' + esc(dose) + "</span>" : "")
+      ? (currentPlan() === FREE_PLAN ? "" : '<span class="tag o">计划外</span>') + (dose ? '<span class="t">参考 ' + esc(dose) + "</span>" : "")
       : '<span class="t">目标 ' + esc(it.sets) + "</span>";
     return '<div class="lgitem" data-lgex="' + esc(it.ex) + '"' + (isExtra ? " data-extra" : "") + lastAttr + '>'
       + '<div class="h"><b>' + esc(e ? e.name : it.ex) + "</b>" + meta
@@ -1283,26 +1517,38 @@ function initLog() {
       + '<div class="sets"></div>'
       + '<button class="btn sm addset" type="button">＋ 加一组</button></div>';
   }
+  var previousSessions;
   function renderItems(fillMap) {
+    previousSessions = IG_CALC.recentFirst(sessions());
     var p = currentPlan(), days = trainingDays(p), d = days[+dayEl.value || 0] || null;
     var planItems = d ? d.items : [];
     var html = planItems.map(function (it, idx) { return itemHtml(it, idx, false); }).join("")
       + extras.map(function (id, idx) { return itemHtml({ ex: id, sets: "" }, planItems.length + idx, true); }).join("");
     if (!html) {
-      itemsEl.innerHTML = '<div class="hint">这个计划没有可记录的训练日——可以用下方「添加计划外动作」记录今天的训练。</div>';
+      itemsEl.innerHTML = '<div class="hint">' + (p === FREE_PLAN ? "从下方添加动作，按自己的顺序练习。" : "这份课表暂时没有动作，可先添加计划外动作。") + "</div>";
     } else {
       itemsEl.innerHTML = html;
-      $$(".lgitem", itemsEl).forEach(function (box) {
-        for (var i = 0; i < 3; i++) addSet(box);
+      $$(".lgitem", itemsEl).forEach(function (box, index) {
         var vals = fillMap && fillMap[box.getAttribute("data-lgex")];
+        var n = vals ? vals.length : IG_CALC.initialRows(planItems[index] && planItems[index].sets);
+        for (var i = 0; i < n; i++) addSet(box);
         if (vals && vals.length) applyValues(box, vals);
       });
     }
+    var boxes = $$(".lgitem", itemsEl);
+    jump.innerHTML = boxes.map(function (box, i) {
+      return '<option value="' + i + '">' + (i + 1) + " / " + boxes.length + "　" + esc($(".h b", box).textContent) + "</option>";
+    }).join("");
+    showPosition(fillMap ? position : 0);
     updateSummary();
     renderAddList();
   }
   function fillDayOptions() {
     var days = trainingDays(currentPlan());
+    var free = currentPlan() === FREE_PLAN;
+    dayEl.closest(".field").hidden = free;
+    $("#lgAddToggle").textContent = free ? "＋ 添加动作" : "＋ 添加计划外动作";
+    $(".lgadd-head .hint").hidden = free;
     dayEl.innerHTML = days.map(function (d, i) { return '<option value="' + i + '">' + esc(d.day + " · " + d.label) + "</option>"; }).join("");
     return days;
   }
@@ -1354,6 +1600,7 @@ function initLog() {
       var vals = snapshotValues();
       extras.push(id);
       renderItems(vals);
+      if (focused) showPosition(jump.options.length - 1);
       saveDraft();
     });
   }
@@ -1373,15 +1620,48 @@ function initLog() {
     var any = $$(".lgitem", itemsEl).some(function (box) { return boxSets(box, false).length > 0; });
     return any || !!(noteEl && noteEl.value.trim()) || extras.length > 0;
   }
+  // 从课表进入另一节，或另一标签页改动草稿时，保留原件，等用户主动决定。
+  var draftSnapshot = LS.get(DRAFT_KEY, null), ownsDraft = !draftSnapshot;
+  function canWriteDraft() {
+    var current = LS.get(DRAFT_KEY, null);
+    if (ownsDraft && JSON.stringify(current) !== JSON.stringify(draftSnapshot)) {
+      ownsDraft = false;
+      showConflict(current);
+    }
+    return ownsDraft;
+  }
+  function showConflict(current) {
+    draftBar.hidden = false;
+    draftBar.innerHTML = '<b>自动暂存已暂停。</b> ' + (current ? '另有一份 ' + esc(current.date) + ' 的草稿。' : '其他页面已移除原草稿。')
+      + '仍可保存本次训练。' + (current ? '<a class="btn sm" href="log.html" target="_blank" rel="noopener">查看原草稿 ↗</a> ' : '')
+      + '<button type="button" id="takeDraft" class="btn sm">' + (current ? "替换草稿" : "恢复暂存") + '</button>';
+    $("#takeDraft").addEventListener("click", function () {
+      if (!draftHasContent()) { window.alert("请先填写本次训练。"); return; }
+      if (!window.confirm("将当前表单设为唯一草稿？原草稿将被覆盖。")) return;
+      draftSnapshot = LS.get(DRAFT_KEY, null);
+      ownsDraft = true;
+      draftBar.hidden = true;
+      saveDraft();
+    });
+    setDraftState("本次尚未暂存，请保存训练后再离开。");
+  }
+  function deleteDraft() {
+    if (!canWriteDraft()) return;
+    LS.del(DRAFT_KEY);
+    draftSnapshot = null;
+    refreshBackupSoon();
+  }
   function saveDraft() {
-    if (suspendDraft) return;
+    if (suspendDraft || !canWriteDraft()) return;
+    var notice = $("#lgNotice .ok");
+    if (notice) notice.remove();
     if (!draftHasContent()) {
-      LS.del(DRAFT_KEY);
+      deleteDraft();
       setDraftState("");
       return;
     }
     var data = {
-      v: 1, at: Date.now(),
+      v: 1, at: Date.now(), focus: focused, position: position,
       date: dateEl ? dateEl.value : "",
       plan: planEl.value,
       day: +dayEl.value || 0,
@@ -1393,14 +1673,29 @@ function initLog() {
       editing: editing ? { id: editing.id, index: editing.index } : null
     };
     if (LS.set(DRAFT_KEY, data)) {
+      // 用户从深链切换到另一节后，刷新也应继续刚刚填写的草稿。
+      draftSnapshot = data;
+      if (qPlan && (qPlan !== data.plan || (qDay || 0) !== data.day) && /^https?:$/.test(location.protocol)) {
+        var url = new URL(location.href);
+        url.searchParams.delete("plan");
+        url.searchParams.delete("day");
+        try {
+          history.replaceState(null, "", url.href);
+          qPlan = "";
+        } catch (err) { /* 部分嵌入页面不允许更新地址，草稿已写入。 */ }
+      }
+      refreshBackupSoon();
       var t = new Date();
       setDraftState((editing ? "正在编辑既有记录 · " : "") + "草稿已自动保存 " + pad2(t.getHours()) + ":" + pad2(t.getMinutes()) + ":" + pad2(t.getSeconds()) + " · 只存在本机");
+    } else {
+      setDraftState("草稿保存失败，请检查存储空间。离开本页会丢失未保存的修改。");
     }
   }
   function hideEditBar() {
     if (editBar) { editBar.hidden = true; editBar.innerHTML = ""; }
   }
   function resetForm() {
+    if (stopRest) stopRest();
     suspendDraft = true;
     extras = [];
     editing = null;
@@ -1409,9 +1704,11 @@ function initLog() {
     if (saveBtn) saveBtn.textContent = "保存这次训练";
     renderItems();
     suspendDraft = false;
-    LS.del(DRAFT_KEY);
-    if (draftBar) draftBar.hidden = true;
-    setDraftState("");
+    deleteDraft();
+    if (ownsDraft) {
+      if (draftBar) draftBar.hidden = true;
+      setDraftState("");
+    } else showConflict(LS.get(DRAFT_KEY, null));
   }
   function showEditBar(s, restored) {
     if (!editBar) return;
@@ -1426,14 +1723,14 @@ function initLog() {
   function startEdit(index) {
     var list = sessions(), s = list[index];
     if (!s) return;
-    if (!editing && draftHasContent() && !window.confirm("当前表单里还有未保存的内容，编辑历史记录会丢弃它们。继续？")) return;
+    if (draftHasContent() && !window.confirm("当前表单里还有未保存的内容，编辑历史记录会丢弃它们。继续？")) return;
     if (!s.id) {   /* 旧记录可能没有 id：补一个，编辑保存时才能准确找回这一条 */
       s.id = newId();
-      LS.set(LOG_KEY, list);
+      if (!storeData(LOG_KEY, list)) return;
     }
     suspendDraft = true;
     var pid = s.plan, p = plans.filter(function (x) { return x.id === pid; })[0];
-    if (!p) p = plans[0];
+    if (!p) p = FREE_PLAN;
     planEl.value = p.id;
     var days = fillDayOptions();
     var di = 0;
@@ -1454,11 +1751,15 @@ function initLog() {
     });
     extras = order.filter(function (id) { return !planIds[id]; });
     editing = { id: s.id, index: index };
+    position = 0;
     renderItems(map);
+    rememberSelection();
     showEditBar(s);
     suspendDraft = false;
-    if (draftBar) draftBar.hidden = true;
-    setDraftState("正在编辑既有记录，修改会继续自动保存");
+    if (ownsDraft) {
+      if (draftBar) draftBar.hidden = true;
+      setDraftState("正在编辑既有记录，修改会继续自动保存");
+    }
     cardScroll();
   }
   function cardScroll() {
@@ -1467,8 +1768,9 @@ function initLog() {
   }
   function restoreDraft() {
     var d = LS.get(DRAFT_KEY, null);
-    if (!d || d.v !== 1 || !d.entries) return false;
-    var p = plans.filter(function (x) { return x.id === d.plan; })[0] || plans[0];
+    if (!d || d.v !== 1 || !Array.isArray(d.entries)) return false;
+    ownsDraft = true;
+    var p = plans.filter(function (x) { return x.id === d.plan; })[0] || FREE_PLAN;
     suspendDraft = true;
     planEl.value = p.id;
     var days = fillDayOptions();
@@ -1485,9 +1787,15 @@ function initLog() {
       map[en.ex] = (en.sets || []).map(function (x) { return { w: x.w || 0, r: x.r || 0, done: !!x.done }; });
       if (order.indexOf(en.ex) < 0) order.push(en.ex);
     });
-    var extraIds = (d.extra || []).filter(function (id) { return order.indexOf(id) > -1; });
+    focused = d.focus == null ? focused : !!d.focus;
+    position = Number.isInteger(d.position) ? d.position : 0;
+    var extraIds = (d.extra || []).filter(function (id) { return !planIds[id] && order.indexOf(id) > -1; });
     order.forEach(function (id) { if (!planIds[id] && extraIds.indexOf(id) < 0) extraIds.push(id); });
     extras = extraIds;
+    if (d.focusEx) {
+      var visibleIds = (days[di] ? days[di].items : []).map(function (it) { return it.ex; }).concat(extras);
+      if (visibleIds.includes(d.focusEx)) position = visibleIds.indexOf(d.focusEx);
+    }
     editing = null;
     if (d.editing && d.editing.id != null) {
       var list = sessions();
@@ -1506,7 +1814,11 @@ function initLog() {
       draftBar.innerHTML = "<b>已恢复上次未保存的草稿</b>" + (when ? '<span class="dim">（' + esc(when) + "）</span>" : "")
         + '<button class="btn sm" id="lgDraftDiscard" type="button" style="margin-left:10px">丢弃草稿</button>';
       var db = $("#lgDraftDiscard");
-      if (db) db.addEventListener("click", function () { resetForm(); setDraftState("已丢弃草稿。"); });
+      if (db) db.addEventListener("click", function () {
+        if (!window.confirm("确定丢弃这份未保存的草稿？")) return;
+        resetForm();
+        if (ownsDraft) setDraftState("已丢弃草稿。");
+      });
     }
     suspendDraft = false;
     setDraftState((editing ? "正在编辑既有记录 · " : "") + "草稿已恢复，修改会继续自动保存");
@@ -1529,7 +1841,7 @@ function initLog() {
         $(".w", rr[i]).value = s.w || "";
         $(".r", rr[i]).value = s.r || "";
         var dn = $(".done", rr[i]);
-        if (dn) dn.classList.toggle("on", !!s.done);
+        if (dn) dn.classList.remove("on");
       });
       renumber(box);
       updateSummary();
@@ -1545,23 +1857,42 @@ function initLog() {
       return;
     }
     var row = e.target.closest(".setrow"); if (!row) return;
-    if (e.target.closest(".done")) { e.target.closest(".done").classList.toggle("on"); saveDraft(); return; }
+    var done = e.target.closest(".done");
+    if (done) {
+      var checked = done.classList.toggle("on");
+      done.setAttribute("aria-pressed", String(checked));
+      if (checked && autoRest.checked && !editing && startRest) startRest();
+      updateSummary();
+      saveDraft();
+      return;
+    }
     if (e.target.closest(".del")) { row.remove(); renumber(box); updateSummary(); saveDraft(); }
   });
-  planEl.addEventListener("change", function () {
-    history.replaceState(null, "", "#" + planEl.value);
-    fillDayOptions();
-    renderItems();
-    saveDraft();
-  });
-  dayEl.addEventListener("change", function () { renderItems(); saveDraft(); });
+  var previousPlan, previousDay;
+  function rememberSelection() {
+    previousPlan = planEl.value;
+    previousDay = dayEl.value;
+  }
+  function switchDay(changedPlan) {
+    if (draftHasContent() && !window.confirm("切换会清空表单中已填写的组次和备注。确定切换？")) {
+      planEl.value = previousPlan;
+      dayEl.value = previousDay;
+      return;
+    }
+    if (changedPlan) fillDayOptions();
+    resetForm();
+    rememberSelection();
+  }
+  planEl.addEventListener("change", function () { switchDay(true); });
+  dayEl.addEventListener("change", function () { switchDay(false); });
   if (dateEl) dateEl.addEventListener("change", saveDraft);
   if (noteEl) noteEl.addEventListener("input", saveDraft);
   /* pagehide 只补写，不删除：否则从一个「跳过草稿」的深链页离开，会把别的训练日草稿清掉 */
   window.addEventListener("pagehide", function () { if (!suspendDraft && draftHasContent()) saveDraft(); });
   $("#lgReset").addEventListener("click", function () {
+    if (draftHasContent() && !window.confirm("清空本次填写的内容？已保存的训练记录会保留。")) return;
     resetForm();
-    setDraftState("已清空当前表单（草稿已删除）。");
+    if (ownsDraft) setDraftState("已清空当前表单（草稿已删除）。");
   });
 
   /* —— 训练趋势折线图（v3，纯 SVG 零依赖）—— */
@@ -1599,7 +1930,7 @@ function initLog() {
   function renderTrends() {
     var tv = $("#trVol"), tr = $("#trRm"), sel = $("#trEx");
     if (!tv && !tr && !sel) return;
-    var list = sessions().slice().reverse();
+    var list = IG_CALC.recentFirst(sessions()).reverse();
     if (tv) {
       if (list.length < 2) tv.innerHTML = '<div class="empty" style="padding:26px 12px">至少保存 2 次训练，这里就会出现总容量折线图（重量×次数的总负荷）。</div>';
       else tv.innerHTML = svgLineChart(list.map(function (s) { return { x: (s.date || "").slice(5), y: sessionStats(s).vol }; }), "总容量");
@@ -1614,7 +1945,7 @@ function initLog() {
         var e = exById(id2);
         return '<option value="' + esc(id2) + '">' + esc(e ? e.name : id2) + "</option>";
       }).join("") : '<option value="">（暂无记录）</option>';
-      if (cur && sel.querySelector('option[value="' + cur + '"]')) sel.value = cur;
+      if (cur && order.indexOf(cur) >= 0) sel.value = cur;
       sel.disabled = !order.length;
     }
     if (tr) {
@@ -1625,8 +1956,8 @@ function initLog() {
         (s.entries || []).forEach(function (e) {
           if (e.ex !== exId) return;
           (e.sets || []).forEach(function (x) {
-            if ((x.w || 0) > 0) {
-              var rm = x.w * (1 + (x.r || 1) / 30);
+            if (x.w > 0 && x.r >= 1 && x.r <= 12) {
+              var rm = IG_CALC.epley(x.w, x.r);
               if (best === null || rm > best) best = rm;
             }
           });
@@ -1635,9 +1966,9 @@ function initLog() {
       });
       if (exId && pts.length) {
         tr.innerHTML = svgLineChart(pts, "估算 1RM")
-          + '<p class="hint" style="margin-top:6px">每一点取该次训练中该动作最重一组的估算 1RM（kg）。</p>';
+          + '<p class="hint" style="margin-top:6px">每次训练取该动作最高的估算 1RM（kg），仅统计 1–12 次的负重组。</p>';
       } else {
-        tr.innerHTML = '<div class="empty" style="padding:26px 12px">日志里还没有带重量的记录，保存一次就有了。</div>';
+        tr.innerHTML = '<div class="empty" style="padding:26px 12px">这个动作还没有 1–12 次的负重组。</div>';
       }
     }
   }
@@ -1682,13 +2013,13 @@ function initLog() {
     }
   });
 
-  function sessions() { var v = LS.get(LOG_KEY, []); return Object.prototype.toString.call(v) === "[object Array]" ? v : []; }
+  function sessions() { return storedList(LOG_KEY); }
   function sessionStats(s) { return window.IG_CALC.sessionStats(s); }
 
   /* —— 本周复盘 + 训练频率热力图（v1.4）—— */
   function fmtKg(n) {
     var v = Math.round(+n || 0);
-    return v >= 10000 ? (v / 1000).toFixed(1) + "t" : v.toLocaleString("zh-CN");
+    return v.toLocaleString("zh-CN");
   }
   function renderWeekReview() {
     var host = $("#wkReview");
@@ -1741,15 +2072,30 @@ function initLog() {
       + '<span class="sw l2"></span><span class="sw l3"></span><span class="sw l4"></span>'
       + "<span>有效组越多颜色越亮</span>";
   }
-  function backupSig() { return JSON.stringify(sessions()).length; }
+  var backupKeys = { sessions: LOG_KEY, favExercises: FAV_EX, favCreators: FAV_CR, target: TGT_KEY,
+    customs: CUSTOM_KEY, body: BW_KEY, activePlan: PIN_KEY, draft: DRAFT_KEY };
+  function backupData() {
+    var data = {};
+    Object.keys(backupKeys).forEach(function (key) {
+      var fallback = key === "activePlan" ? "" : key === "target" || key === "draft" ? null : [];
+      data[key] = LS.get(backupKeys[key], fallback);
+    });
+    return data;
+  }
+  function backupSig() { return IG_BACKUP.signature(backupData()); }
+  var backupRefresh;
+  function refreshBackupSoon() {
+    clearTimeout(backupRefresh);
+    backupRefresh = setTimeout(renderBackupState, 500);
+  }
   function fmtBackupAt(at) { var d = new Date(at); return iso(d) + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes()); }
   function renderBackupState() {
     var el = $("#lgBackupState");
     if (!el) return;
     var n = sessions().length;
     el.classList.remove("warnbox");
-    if (!n) {
-      el.textContent = "还没有训练记录。导出会把日志、收藏、自定义课表与体测数据打包成一个 JSON。";
+    if (!n && !Object.values(backupData()).some(function (v) { return Array.isArray(v) ? v.length : v; })) {
+      el.textContent = "还没有本机数据。记录训练后，可在这里导出 JSON 备份。";
       return;
     }
     var b = LS.get(BACKUP_KEY, null);
@@ -1765,27 +2111,63 @@ function initLog() {
     }
     el.textContent = "上次备份：" + fmtBackupAt(b.at) + " · " + n + " 条训练记录";
   }
+  var historyQuery = $("#historyQuery"), historyMonth = $("#historyMonth");
+  var historyRows = [], displayedSessions = [];
+  function filterHistory() {
+    var q = historyQuery.value.trim().toLowerCase(), month = historyMonth.value;
+    var count = 0, sets = 0, volume = 0;
+    historyRows.forEach(function (row) {
+      var visible = (!month || row.month === month) && row.text.includes(q);
+      row.node.hidden = !visible;
+      if (!visible) return;
+      count++;
+      sets += row.stats.sets;
+      volume += row.stats.vol;
+    });
+    $("#historyResult").textContent = count
+      ? count + " 次训练 · " + sets + " 组 · 总容量 " + volume.toLocaleString("zh-CN") + " kg"
+      : "没有匹配的记录，请更换关键词或月份。";
+  }
+  historyQuery.addEventListener("input", filterHistory);
+  historyMonth.addEventListener("change", filterHistory);
+  $("#historyClear").addEventListener("click", function () {
+    historyQuery.value = historyMonth.value = "";
+    filterHistory();
+  });
   function renderHistory() {
     renderTrends();
     renderPRs();
     renderWeekReview();
     renderHeatMap();
     var list = sessions();
+    historyRows = [];
+    displayedSessions = list;
+    $("#historyTools").hidden = !list.length;
     if (!list.length) {
+      historyQuery.value = "";
+      historyMonth.value = "";
       histEl.innerHTML = '<div class="empty">还没有记录。练完一次，填上重量与次数点保存，这里就会长出来。</div>';
       renderBackupState();
       return;
     }
-    histEl.innerHTML = list.map(function (s, i) {
+    var selectedMonth = historyMonth.value;
+    var months = Array.from(new Set(list.map(function (s) { return s.date.slice(0,7); }))).sort().reverse();
+    historyMonth.innerHTML = '<option value="">全部月份</option>' + months.map(function (m) {
+      return '<option value="' + esc(m) + '">' + esc(m) + '</option>';
+    }).join("");
+    if (months.indexOf(selectedMonth) >= 0) historyMonth.value = selectedMonth;
+    var indexes = new Map(list.map(function (s, i) { return [s, i]; }));
+    histEl.innerHTML = IG_CALC.recentFirst(list).map(function (s) {
+      var i = indexes.get(s);
       var st2 = sessionStats(s);
-      return '<div class="hist spot" data-reveal style="--i:' + Math.min(i, 7) + '" data-i="' + i + '"><div class="hh">'
+      return '<div class="hist spot" data-reveal style="--i:' + Math.min(i, 7) + '" data-i="' + i + '"><button class="hh" type="button" aria-expanded="false">'
         + '<span class="d">' + esc(s.date || "") + "</span>"
         + '<span class="m">' + esc(s.planName || "") + " · " + esc(s.day || "") + "</span>"
         + '<span class="m num">' + st2.sets + " 组 · " + st2.vol + " kg</span>"
-        + '<span class="x">展开 ▾</span></div><div class="hb"><div class="hb-in">'
+        + '<span class="x">展开 ▾</span></button><div class="hb" inert><div class="hb-in">'
         + (s.entries || []).map(function (en) {
           return '<div class="row"><span>' + esc(en.name) + '</span><span class="mut num">'
-            + (en.sets || []).map(function (x) { return (x.w || 0) + "×" + (x.r || 0) + (x.done ? "✓" : ""); }).join(" / ")
+            + (en.sets || []).map(function (x) { return esc(x.w || 0) + "×" + esc(x.r || 0) + (x.done ? "✓" : ""); }).join(" / ")
             + "</span></div>";
         }).join("")
         + (s.note ? '<div class="row"><span class="mut">备注</span><span>' + esc(s.note) + "</span></div>" : "")
@@ -1793,10 +2175,25 @@ function initLog() {
         + '<button class="btn sm" data-del="' + i + '" type="button">删除这条</button></div>'
         + "</div></div></div>";
     }).join("");
+    historyRows = $$(".hist", histEl).map(function (node) {
+      var s = list[+node.dataset.i];
+      var text = [s.date, s.planName, s.day, s.note].concat((s.entries || []).map(function (e) { return e.name + " " + e.ex; })).join(" ");
+      return { node: node, month: s.date.slice(0,7), text: text.toLowerCase(), stats: sessionStats(s) };
+    });
+    filterHistory();
     scanReveal(histEl);
     renderBackupState();
   }
   histEl.addEventListener("click", function (e) {
+    var action = e.target.closest("[data-edit], [data-del]");
+    if (action) {
+      var n = +action.closest(".hist").dataset.i;
+      if (JSON.stringify(displayedSessions[n]) !== JSON.stringify(sessions()[n])) {
+        renderHistory();
+        window.alert("记录已在其他页面更改，列表已更新。请重新选择记录。");
+        return;
+      }
+    }
     var edit = e.target.closest("[data-edit]");
     if (edit) {
       e.preventDefault();
@@ -1810,7 +2207,7 @@ function initLog() {
       if (!window.confirm("删除这条记录？")) return;
       var wasEditing = editing && (String(target.id) === String(editing.id) || (!target.id && idx === editing.index));
       list.splice(idx, 1);
-      LS.set(LOG_KEY, list);
+      if (!storeData(LOG_KEY, list)) return;
       if (wasEditing) resetForm();
       else if (editing && idx < editing.index) { editing.index--; saveDraft(); }
       renderHistory();
@@ -1818,8 +2215,13 @@ function initLog() {
       renderCal();
       return;
     }
-    var box = e.target.closest(".hist");
-    if (box) box.classList.toggle("open");
+    var toggle = e.target.closest(".hh");
+    if (!toggle) return;
+    var box = toggle.closest(".hist");
+    var open = box.classList.toggle("open");
+    toggle.setAttribute("aria-expanded", String(open));
+    $(".x", toggle).textContent = open ? "收起 ▴" : "展开 ▾";
+    $(".hb", box).toggleAttribute("inert", !open);
   });
   if (saveBtn) saveBtn.addEventListener("click", function () {
     var p = currentPlan(), days = trainingDays(p), d = days[+dayEl.value || 0] || null;
@@ -1830,10 +2232,16 @@ function initLog() {
       var sets = boxSets(box, false);
       if (sets.length) entries.push({ ex: exId, name: e ? e.name : exId, sets: sets });
     });
+    var invalid = $$(".setrow input", itemsEl).find(function (input) { return !input.validity.valid; });
+    if (invalid) {
+      if (focused) showPosition($$(".lgitem", itemsEl).indexOf(invalid.closest(".lgitem")));
+      invalid.reportValidity();
+      return;
+    }
     if (!entries.length) { window.alert("还没有填任何组次——先填重量/次数再保存。"); return; }
     var s = {
       id: editing && editing.id ? editing.id : newId(), date: dateEl.value || iso(new Date()),
-      plan: p.id, planName: p.name, day: d ? d.day + " · " + d.label : "计划外训练",
+      plan: p.id, planName: p.name, day: d ? d.day + " · " + d.label : p === FREE_PLAN ? "自选动作" : "计划外训练",
       note: noteEl ? noteEl.value.trim() : "", entries: entries
     };
     var list = sessions(), updated = false;
@@ -1845,13 +2253,14 @@ function initLog() {
       if (pos > -1) { s.id = list[pos].id || s.id; list[pos] = s; updated = true; }
     }
     if (!updated) list.unshift(s);
-    LS.set(LOG_KEY, list);
+    if (!storeData(LOG_KEY, list)) return;
     var st2 = sessionStats(s), n = entries.length;
     resetForm();
     renderHistory();
     renderWeekVol();
     renderCal();
     var msg = document.getElementById("lgNotice");
+    setDraftState((updated ? "已更新" : "已保存") + " · " + st2.sets + " 组 · " + st2.vol + " kg");
     if (msg) {
       var ok = document.createElement("div");
       ok.className = "callout ok";
@@ -1889,6 +2298,7 @@ function initLog() {
       else dockHide();
     }
     function markChips(active) {
+      $("#lgRestSec").textContent = active + " 秒";
       $$(".chip", host).forEach(function (x) { x.classList.toggle("on", +x.getAttribute("data-rest") === active); });
     }
     function beep() {
@@ -1945,6 +2355,8 @@ function initLog() {
       }, 250);
       paint();   /* v1.3：先挂上 ticker 再画，运行态样式与浮窗第一秒就正确 */
     }
+    startRest = function () { left = total; start(); };
+    stopRest = function () { halt(true); };
     markChips(total);
     disp.textContent = fmt(left);
     host.addEventListener("click", function (e) {
@@ -2020,7 +2432,6 @@ function initLog() {
   }
 
   /* —— 体测记录 + 体重趋势（v4）—— */
-  var BW_KEY = "ig_body";
   function bwListAll() {
     var v = LS.get(BW_KEY, []);
     return Object.prototype.toString.call(v) === "[object Array]" ? v : [];
@@ -2057,7 +2468,8 @@ function initLog() {
         if (!window.confirm("这一天已有体测记录，覆盖它？")) return;
         var idx = arr2.indexOf(dup); arr2[idx] = entry;
       } else arr2.push(entry);
-      LS.set(BW_KEY, arr2);
+      if (!storeData(BW_KEY, arr2)) return;
+      renderBackupState();
       $("#bwW").value = ""; $("#bwWaist").value = ""; $("#bwBf").value = "";
       renderBody();
     });
@@ -2065,7 +2477,8 @@ function initLog() {
       var b = e.target.closest("[data-bwdel]"); if (!b) return;
       if (!window.confirm("删除这条体测记录？")) return;
       var id = b.getAttribute("data-bwdel");
-      LS.set(BW_KEY, bwListAll().filter(function (x) { return String(x.id) !== id; }));
+      if (!storeData(BW_KEY, bwListAll().filter(function (x) { return String(x.id) !== id; }))) return;
+      renderBackupState();
       renderBody();
     });
   }
@@ -2075,7 +2488,8 @@ function initLog() {
   function renderWeekVol() {
     var host = $("#wkVol");
     if (!host) return;
-    var wk = weekStartOf(iso(new Date()));
+    var today = iso(new Date());
+    var wk = weekStartOf(today);
     if (!wk) return;
     var weeks = [];
     for (var i = 7; i >= 0; i--) {
@@ -2083,7 +2497,7 @@ function initLog() {
       weeks.push({ key: iso(d), label: iso(d).slice(5).replace("-", "/"), sets: {} });
     }
     sessions().forEach(function (s) {
-      if (!s.date) return;
+      if (!s.date || s.date > today) return;
       var st = weekStartOf(s.date);
       if (!st) return;
       var key = iso(st), slot = null;
@@ -2093,7 +2507,7 @@ function initLog() {
         var e2 = exById(en.ex);
         var part = muscleGroupOf(e2);   /* v14：主目标肌群口径 */
         (en.sets || []).forEach(function (x) {
-          if (x.done || (x.w > 0 && x.r > 0)) slot.sets[part] = (slot.sets[part] || 0) + 1;
+          if (IG_CALC.isEffectiveSet(x)) slot.sets[part] = (slot.sets[part] || 0) + 1;
         });
       });
     });
@@ -2101,7 +2515,7 @@ function initLog() {
     weeks.forEach(function (w) { Object.keys(w.sets).forEach(function (k) { if (partOrder.indexOf(k) < 0) partOrder.push(k); }); });
     var any = weeks.some(function (w) { return Object.keys(w.sets).length; });
     if (!any) {
-      host.innerHTML = '<div class="empty">保存过 2 次以上训练后，这里会按周自动统计每个肌群的组数（打 ✓ 或重量次数都填的组才算）。</div>';
+      host.innerHTML = '<div class="empty">保存有效组后，这里会按周自动统计每个肌群的组数（打 ✓ 或重量次数都填的组才算）。</div>';
       return;
     }
     host.innerHTML = partOrder.map(function (part) {
@@ -2158,7 +2572,7 @@ function initLog() {
     var wrapEl = $("#printReport");
     if (!wrapEl) return "";
     var end = new Date();
-    var start = new Date(); start.setDate(start.getDate() - 6);
+    var start = IG_CALC.weekStart(iso(end));
     var s0 = iso(start), s1 = iso(end);
     var list = sessions().filter(function (s) { return s.date && s.date >= s0 && s.date <= s1; });
     var parts = {};
@@ -2167,7 +2581,7 @@ function initLog() {
         var e2 = exById(en.ex);
         var part = muscleGroupOf(e2);   /* v14：主目标肌群口径 */
         (en.sets || []).forEach(function (x) {
-          if (x.done || (x.w > 0 && x.r > 0)) parts[part] = (parts[part] || 0) + 1;
+          if (IG_CALC.isEffectiveSet(x)) parts[part] = (parts[part] || 0) + 1;
         });
       });
     });
@@ -2181,7 +2595,7 @@ function initLog() {
     var rows = list.slice().reverse().map(function (s) {
       var st3 = sessionStats(s);
       return "<tr><td>" + esc(s.date) + "</td><td>" + esc(s.planName || "") + " · " + esc(s.day || "") + "</td><td>"
-        + (s.entries || []).map(function (en) { return esc(en.name) + ": " + (en.sets || []).map(function (x) { return x.w + "×" + x.r; }).join(","); }).join("<br>")
+        + (s.entries || []).map(function (en) { return esc(en.name) + ": " + (en.sets || []).map(function (x) { return esc(x.w) + "×" + esc(x.r); }).join(","); }).join("<br>")
         + "</td><td>" + st3.sets + "</td><td>" + st3.vol + "</td></tr>";
     }).join("") || '<tr><td colspan="5" style="text-align:center;color:#888">本周没有训练记录</td></tr>';
     var partRows = Object.keys(parts).length
@@ -2201,20 +2615,17 @@ function initLog() {
 
   /* 数据管理：导出 / 导入 / 清空 */
   $("#lgExport").addEventListener("click", function () {
-    var data = {
-      app: "iron-gravity", exportedAt: new Date().toISOString(),
-      sessions: sessions(), favExercises: favList(FAV_EX), favCreators: favList(FAV_CR), target: LS.get(TGT_KEY, null),
-      /* v14 修复：此前漏掉自定义课表与体测记录 —— 换设备/清缓存会直接丢 */
-      customs: LS.get(CUSTOM_KEY, []), body: bwListAll()
-    };
     try {
+      var data = Object.assign({ app: "iron-gravity", exportedAt: new Date().toISOString() }, backupData());
       var blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
       var a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
       a.download = "iron-gravity-backup-" + iso(new Date()) + ".json";
       document.body.appendChild(a); a.click();
       setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
-      LS.set(BACKUP_KEY, { at: Date.now(), count: sessions().length, sig: backupSig() });
+      if (!LS.set(BACKUP_KEY, { at: Date.now(), count: sessions().length, sig: backupSig() })) {
+        window.alert("已发起下载，无法在本机记录备份时间。请确认文件已保存。");
+      }
       renderBackupState();
     } catch (err) { window.alert("导出失败：" + err.message + "（可能需要在本地服务下打开）"); }
   });
@@ -2240,40 +2651,48 @@ function initLog() {
     if (!f) return;
     e.target.value = "";
     var fr = new FileReader();
+    fr.onerror = function () { window.alert("读取备份失败，请检查文件是否可用。"); };
     fr.onload = function () {
       try {
         var d = JSON.parse(fr.result);
-        var isArr = function (v) { return Object.prototype.toString.call(v) === "[object Array]"; };
-        if (!d || typeof d !== "object") throw new Error("shape");
-        var hasAny = isArr(d.sessions) || isArr(d.favExercises) || isArr(d.favCreators) || isArr(d.customs) || isArr(d.body) || (d.target && typeof d.target === "object");
-        if (!hasAny) throw new Error("empty");
-        if (!window.confirm("导入会覆盖本机现有的训练日志、收藏、自定义课表与体测记录。确定继续？")) return;
-        /* v1.3：先确认再写入，避免误点一次就把现有数据冲掉 */
-        if (isArr(d.sessions)) LS.set(LOG_KEY, d.sessions.filter(function (s) { return s && typeof s === "object" && s.date; }));
-        if (isArr(d.favExercises)) LS.set(FAV_EX, d.favExercises);
-        if (isArr(d.favCreators)) LS.set(FAV_CR, d.favCreators);
-        /* v14：导出新增的两个键；老备份没有这两项也不报错 */
-        if (isArr(d.customs)) LS.set(CUSTOM_KEY, d.customs.filter(function (p) { return p && p.id && isArr(p.schedule); }));
-        if (isArr(d.body)) LS.set(BW_KEY, d.body.filter(function (x) { return x && x.d; }));
-        if (d.target && typeof d.target === "object") LS.set(TGT_KEY, d.target);
-        resetForm();
-        var cq = LS.get(CUSTOM_KEY, []);
-        plans = (window.FIT_PLANS || []).concat(isArr(cq) ? cq : []);
-        renderPlanOptions();
-        renderDays(0);
-        renderBody();
-        renderHistory();
-        renderWeekVol();
-        renderCal();
-        renderBackupState();
-        window.alert("导入完成 ✓");
-      } catch (err) { window.alert("导入失败：文件不是有效的备份 JSON。"); }
+        var preview = IG_BACKUP.prepare(d);
+        var updates = {};
+        preview.names.forEach(function (name) { updates[backupKeys[name]] = d[name]; });
+        if (!window.confirm("将覆盖以下本机数据：\n" + preview.summary
+          + "。\n未列出的类别会保留，当前表单会重新加载。确定导入？")) return;
+        IG_BACKUP.commit(localStorage, updates);
+      } catch (err) {
+        window.alert("导入失败：" + (err instanceof SyntaxError ? "无效的 JSON 文件" : err.message));
+        return;
+      }
+      plans = logPlans();
+      renderPlanOptions();
+      var pin = LS.get(PIN_KEY, "");
+      if (plans.some(function (p) { return p.id === pin; })) planEl.value = pin;
+      if (stopRest) stopRest();
+      editing = null;
+      extras = [];
+      hideEditBar();
+      draftBar.hidden = true;
+      dateEl.value = iso(new Date());
+      noteEl.value = "";
+      saveBtn.textContent = "保存这次训练";
+      draftSnapshot = LS.get(DRAFT_KEY, null);
+      ownsDraft = true;
+      setDraftState("");
+      if (!restoreDraft()) renderDays(0);
+      rememberSelection();
+      renderBody();
+      renderHistory();
+      renderWeekVol();
+      renderCal();
+      window.alert("导入完成 ✓");
     };
     fr.readAsText(f);
   });
   $("#lgWipe").addEventListener("click", function () {
     if (!window.confirm("清空全部训练记录？（收藏、饮食目标、自定义课表与体测记录会保留）")) return;
-    LS.set(LOG_KEY, []);
+    if (!storeData(LOG_KEY, [])) return;
     resetForm();
     renderHistory();
     renderWeekVol();   /* v14 修复：清空后 8 周容量图与月历此前不刷新，会留残影 */
@@ -2282,8 +2701,12 @@ function initLog() {
   });
 
   var restoredDraft = false;
-  if (!qPlan) restoredDraft = restoreDraft();   /* v1.3：显式 ?plan= 深链优先，不拿旧草稿盖掉用户意图 */
+  if (!qPlan || (draftSnapshot && draftSnapshot.plan === qPlan && draftSnapshot.day === (qDay || 0))) {
+    restoredDraft = restoreDraft();
+  }
   if (!restoredDraft) renderDays(isNaN(qDay) ? 0 : qDay);
+  if (!ownsDraft) showConflict(draftSnapshot);
+  rememberSelection();
   renderHistory();
   ensureLsNotice();
 }
@@ -2395,7 +2818,9 @@ function applyTheme(mode, persist) {
   if (persist !== false) LS.set("ig_theme", light ? "light" : "dark");
   var b = document.getElementById("themeBtn");
   if (b) {
-    b.textContent = light ? "🌙 切回深色" : "☀ 切换浅色";
+    b.innerHTML = '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">'
+      + (light ? '<path d="M21 13A9 9 0 1 1 11 3a7.5 7.5 0 0 0 10 10Z"/>' : '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>') + '</svg>';
+    b.title = light ? "切换深色" : "切换浅色";
     b.setAttribute("aria-pressed", light ? "true" : "false");   /* v12：状态可被读屏感知 */
     b.setAttribute("aria-label", light ? "当前浅色主题，切换到深色" : "当前深色主题，切换到浅色");
   }
@@ -2463,7 +2888,7 @@ function initDetail() {
     ? '<div class="altrow" style="margin-top:10px"><span class="hint">出现在训练计划：</span>'
       + refs.map(function (r) { return '<a class="chip" href="plans.html#' + r.pid + '">' + esc(r.plan) + " · " + esc(r.day) + "</a>"; }).join("") + "</div>"
     : '<div class="altrow" style="margin-top:10px"><span class="hint">出现在训练计划：</span><span class="dim">暂未编入任何计划（可用「容量核算」自由安排）</span></div>';
-  host.innerHTML = '<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:20px">'
+  host.innerHTML = '<div class="detail-actions">'
     + '<a class="btn sm" href="exercises.html">← 返回动作库</a>'
     + '<button class="btn sm" data-detailact="print" type="button">打印动作卡</button>'
     + '<button class="btn sm primary" id="addToday" type="button">＋ 加入今天训练</button>'
@@ -2516,7 +2941,8 @@ function initDetail() {
            + '<input type="range" min="0" max="100" value="50" id="plcWipe" aria-label="两帧对比（拖动查看起始与完成）" title="拖动对比起始 / 完成">'
            + "</div>";
        }
-       html = '<div class="plc"><div class="blk">' + frameBlock + "</div>"
+       html = '<div class="plc"><div class="blk">' + frameBlock
+         + (frameBlock.indexOf('class="wipe"') < 0 ? '<div class="frame-labels"><span>01　起始</span><span>02　完成</span></div>' : "") + "</div>"
          + '<div class="blk">' + panelHtml + "</div></div>";
        if (key === "pulldown" || key === "seatrow" || key === "triceps" || key === "machinelegs" || key === "legcurl") {
          html += '<p class="hint" style="margin:-4px 0 14px;color:var(--mut)">器械为简化示意。</p>';

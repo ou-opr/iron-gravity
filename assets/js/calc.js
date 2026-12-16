@@ -90,6 +90,32 @@
     return !!(x && (x.done || (x.w > 0 && x.r > 0)));
   }
 
+  /* ?day= 使用可记录训练日的下标。休息和说明行不占位置。 */
+  function trainingDays(plan) {
+    return (plan.schedule || []).filter(function (d) { return d.items && d.items.length; });
+  }
+  function dayTitle(d) { return d.day + " · " + d.label; }
+
+  /* 同日保留保存顺序，补录旧训练不改变“上次”的含义。 */
+  function recentFirst(sessions) {
+    return sessions.slice().sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
+  }
+
+  function nextDay(plan, sessions) {
+    var days = trainingDays(plan);
+    if (!days.length) return -1;
+    var last = recentFirst(sessions).find(function (s) { return s.plan === plan.id; });
+    var i = last ? days.findIndex(function (d) { return dayTitle(d) === last.day; }) : -1;
+    if (plan.id === "strength-5x5" && i === 2) return 1;
+    return (i + 1) % days.length;
+  }
+
+  function initialRows(target) {
+    var match = String(target || "").match(/^\s*(\d+)\s*[×xX]|秒[^×]*×\s*(\d+)\s*$/);
+    var n = match && Number(match[1] || match[2]);
+    return n > 0 && n <= 20 ? n : 3;
+  }
+
   /* ---- 双重渐进建议（v1.1）----
    * 计划里「先把每组做到区间上限次数，再加重」的规则，做成可单测的纯函数。
    * 目标串形如 "3×8–12" / "5×5" / "3×8–10/侧"，带备注（"3×8–10（轻）"）可解析；
@@ -125,7 +151,8 @@
   function progression(target, lastSets, prevSets) {
     var tgt = parseTargetSets(target);
     if (!tgt) return null;
-    var sets = (lastSets || []).filter(function (x) { return x && ((+x.r || 0) > 0 || (+x.w || 0) > 0); });
+    var sets = (lastSets || []).filter(function (x) { return x && (+x.r || 0) > 0; });
+    if (!sets.length && lastSets && lastSets.length) return null;
     if (!sets.length) {
       return { kind: "first", w: 0, msg: "首次练这个动作：从能标准完成 " + tgt.min + " 次的重量起步，每组留 2–3 次余力" };
     }
@@ -133,7 +160,7 @@
     if (!wSets.length) {
       var bestR = 0;
       sets.forEach(function (x) { if ((+x.r || 0) > bestR) bestR = +x.r; });
-      var allMax = sets.every(function (x) { return (+x.r || 0) >= tgt.max; });
+      var allMax = sets.length >= tgt.sets && sets.every(function (x) { return (+x.r || 0) >= tgt.max; });
       if (allMax) {
         return { kind: "bw-up", w: 0, msg: "自重已全部到上限 " + tgt.max + " 次：可加负重（背包/弹力带）或换更难的变式" };
       }
@@ -141,7 +168,7 @@
     }
     var W = 0;
     wSets.forEach(function (x) { if ((+x.w || 0) > W) W = +x.w; });
-    var allUp = wSets.every(function (x) { return (+x.r || 0) >= tgt.max; });
+    var allUp = wSets.length >= tgt.sets && wSets.every(function (x) { return +x.w === W && +x.r >= tgt.max; });
     var allMin = wSets.every(function (x) { return (+x.r || 0) >= tgt.min; });
     if (allUp) {
       var nw = nextWeight(W);
@@ -149,11 +176,11 @@
     }
     if (!allMin) {
       /* 平台期判定：上次有组没到下限，且上上次同一重量也全军没到下限 → 减载 */
-      var pWSets = (prevSets || []).filter(function (x) { return x && (+x.w || 0) > 0; });
+      var pWSets = (prevSets || []).filter(function (x) { return x && x.w > 0 && x.r > 0; });
       var pW = 0;
       pWSets.forEach(function (x) { if ((+x.w || 0) > pW) pW = +x.w; });
       var pAllBad = pW > 0 && pWSets.every(function (x) { return (+x.r || 0) < tgt.min; });
-      if (pW === W && pAllBad) {
+      if (pW === W && pAllBad && wSets.every(function (x) { return +x.r < tgt.min; })) {
         var dw = deloadWeight(W);
         return { kind: "deload", w: dw, msg: "同一重量连续两次没到下限 " + tgt.min + " 次：按计划规则减到 " + dw + " kg 重新爬坡" };
       }
@@ -167,7 +194,7 @@
    * 估算 1RM（Epley）只统计 1–12 次的组——高次数下 Epley 会明显高估，不冒充精确；
    * 全是自重（无负重）或没录入重量的动作不参与排名；返回数组，不排序（展示端自行排）。 */
   function personalRecords(sessions) {
-    var by = {};
+    var by = Object.create(null);
     ((sessions || [])).forEach(function (s) {
       var date = String((s && s.date) || "");
       ((s && s.entries) || []).forEach(function (en) {
@@ -217,6 +244,7 @@
 
     ((sessions || [])).forEach(function (s) {
       var d = String((s && s.date) || "");
+      if (d > todayIso) return;
       var st = weekStart(d);
       if (!st) return;
       var key = isoLocal(st);
@@ -288,7 +316,7 @@
     }
     ((sessions || [])).forEach(function (s) {
       var rec = index[String((s && s.date) || "")];
-      if (!rec) return;
+      if (!rec || rec.date > todayIso) return;
       (s.entries || []).forEach(function (en) {
         (en.sets || []).forEach(function (x) {
           if (!isEffectiveSet(x)) return;
@@ -306,6 +334,7 @@
    * 字段按 RFC 4180 转义（含逗号、引号、换行就加引号，引号翻倍）；开头带 BOM 由调用方决定。 */
   function csvCell(v) {
     var s = String(v == null ? "" : v);
+    if (typeof v === "string" && /^\s*[=+@-]/.test(s)) s = "'" + s;
     return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
   function sessionsToCsv(sessions) {
@@ -332,6 +361,11 @@
     percentages: percentages,
     weekStart: weekStart,
     isoLocal: isoLocal,
+    trainingDays: trainingDays,
+    dayTitle: dayTitle,
+    recentFirst: recentFirst,
+    nextDay: nextDay,
+    initialRows: initialRows,
     sessionStats: sessionStats,
     isEffectiveSet: isEffectiveSet,
     parseTargetSets: parseTargetSets,
