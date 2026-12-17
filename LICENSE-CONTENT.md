@@ -21,7 +21,7 @@
 | 资源 | 许可 | 说明 |
 |---|---|---|
 | 肌群级解剖路径数据（`assets/js/anatomy-atlas.js`） | **Apache-2.0** | 衍生自 `@emmorts/body-muscles` v2.1.1，经裁剪与重组（已注明修改）；全文见 `docs/licenses/body-muscles-LICENSE.txt` |
-| 动作图示（`assets/art-panels/`、`ex-art*.js`） | **随上面代码（MIT）** | 本项目原创自绘 SVG |
+| 动作图示（`assets/js/studio.js`、`assets/art-panels/`、`ex-art*.js`） | **随上面代码（MIT）** | 本项目原创自绘 SVG |
 | 视频与创作者内容 | 归各平台创作者 | 本站**只做链接整理与官方播放器嵌入**，不下载、不转存 |
 
 ## 3) 界面配图

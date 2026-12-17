@@ -55,3 +55,17 @@ jobs:
             tools/media-report.json
           if-no-files-found: ignore
           retention-days: 30
+
+  desktop:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: 检查离线清单
+        run: npm run check:build
+      - name: 构建桌面版并验证跨进程恢复和导入
+        shell: pwsh
+        run: ./desktop/build.ps1 -Test

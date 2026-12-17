@@ -54,6 +54,7 @@ function headHTML(p) {
     ...(p.extraHead ? [p.extraHead] : []),
     `<link rel="stylesheet" href="assets/css/style.css">`,
     `<link rel="stylesheet" href="assets/css/interface.css">`,
+    `<link rel="stylesheet" href="assets/css/studio.css">`,
     `<script defer src="assets/js/navigation.js"></script>`,
   ].join("\n") + "\n";
 }

@@ -8,7 +8,12 @@
     log: "M7 3h10v4H7zM6 5H4v16h16V5h-2M8 12h8m-8 4h5",
     menu: "M3 5h18M3 12h18M3 19h18",
     search: "M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0ZM16 16l5 5",
-    close: "M5 5l14 14M5 19 19 5"
+    close: "M5 5l14 14M5 19 19 5",
+    muscles:"M8 3q4 5 8 0l5 4-3 5-2-1v10H8V11l-2 1-3-5ZM12 7v9m-4-5h8",
+    nutrition:"M12 8C3 3 1 12 6 19Q9 23 12 20Q16 23 18 19C23 12 21 3 12 8ZM12 7Q12 2 17 2Q17 6 12 7Z",
+    videos:"M3 5h18v14H3ZM10 9l5 3-5 3Z",
+    glossary:"M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1Zm0 0v14",
+    evidence:"M14 3H5v18h14V8zm0 0v5h5M8 12h8m-8 4h6"
   };
   function icon(id) {
     return '<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' + paths[id] + '"/></svg>';
@@ -16,6 +21,10 @@
   const bar = document.querySelector(".topbar .in");
   if (!bar) return;
   const links = [...bar.querySelectorAll(".nav a")];
+  for (const a of links) {
+    const slug = a.getAttribute("href").split(".")[0];
+    a.insertAdjacentHTML("afterbegin",icon(({index:"home",exercises:"lift",plans:"plan"})[slug] || slug));
+  }
   const current = document.body.dataset.page === "detail" ? "exercises.html" : location.pathname.split("/").pop() || "index.html";
   const dock = document.createElement("nav");
   dock.className = "mobile-dock";
@@ -93,7 +102,7 @@
     if (!list.childElementCount) list.textContent = "没有匹配结果，试试「深蹲」或「哑铃」。";
   }
   function openDirectory(focus) {
-    if (dialog.open || document.querySelector(".overlay.open")) return;
+    if (document.querySelector("dialog[open],.overlay.open")) return;
     input.value = "";
     render();
     dialog.showModal();

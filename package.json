@@ -1,6 +1,6 @@
 {
   "name": "iron-gravity",
-  "version": "1.6.0",
+  "version": "2.1.0",
   "private": true,
   "description": "铁引力 IRON GRAVITY —— 中文循证健身指南（纯静态、零运行时依赖、双击即用）",
   "license": "SEE LICENSE IN LICENSE",
@@ -18,6 +18,7 @@
     "media": "node tools/check-media.mjs",
     "unit": "node tools/unit-tests.mjs",
     "og": "node tools/gen-og.mjs",
+    "cards": "node tools/art/studio-cards.mjs",
     "serve": "node tools/serve.mjs",
     "domain": "node tools/set-domain.mjs"
   },

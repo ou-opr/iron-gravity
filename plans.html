@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>训练计划 · 铁引力 IRON GRAVITY</title>
-<meta name="description" content="6 套循证训练计划：新手全身、上下肢四分化、推拉腿 PPL、力量 5×5、减脂塑形、居家无器械。含每周课表与渐进规则。">
+<meta name="description" content="8 套训练示例，含双日哑铃全身和器械起步，支持从零创建自己的课表。含每周课表与渐进规则。">
 <link rel="canonical" href="https://ou-opr.github.io/iron-gravity/plans.html">
 <meta property="og:title" content="训练计划 · 铁引力 IRON GRAVITY">
-<meta property="og:description" content="6 套循证训练计划：新手全身、上下肢四分化、推拉腿 PPL、力量 5×5、减脂塑形、居家无器械。含每周课表与渐进规则。">
+<meta property="og:description" content="8 套训练示例，含双日哑铃全身和器械起步，支持从零创建自己的课表。含每周课表与渐进规则。">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://ou-opr.github.io/iron-gravity/assets/img/og.png">
 <meta name="twitter:card" content="summary_large_image">
@@ -19,6 +19,7 @@
 <meta name="apple-mobile-web-app-title" content="铁引力">
 <link rel="stylesheet" href="assets/css/style.css">
 <link rel="stylesheet" href="assets/css/interface.css">
+<link rel="stylesheet" href="assets/css/studio.css">
 <script defer src="assets/js/navigation.js"></script>
 </head>
 <body data-page="plans">
@@ -48,6 +49,20 @@
 
 <main class="wrap pt30" id="main">
 
+  <div class="planner-actions">
+    <button class="btn primary" id="openCreator" type="button">＋ 创建我的课表</button>
+    <a class="btn" href="log.html?plan=ig-free">自由训练 ↗</a>
+  </div>
+  <dialog id="planCreator" class="directory">
+    <form id="createPlanForm">
+      <div class="dir-head"><h2>从空白课表开始</h2><button type="button" id="closeCreator" aria-label="关闭">✕</button></div>
+      <div class="field"><label for="customName">课表名称</label><input id="customName" type="text" required maxlength="40" placeholder="例如　下班后的训练"></div>
+      <fieldset class="weekdays"><legend>选择训练日</legend><label><input type="checkbox" value="周一" name="weekday"><span>周一</span></label><label><input type="checkbox" value="周二" name="weekday"><span>周二</span></label><label><input type="checkbox" value="周三" name="weekday"><span>周三</span></label><label><input type="checkbox" value="周四" name="weekday"><span>周四</span></label><label><input type="checkbox" value="周五" name="weekday"><span>周五</span></label><label><input type="checkbox" value="周六" name="weekday"><span>周六</span></label><label><input type="checkbox" value="周日" name="weekday"><span>周日</span></label></fieldset>
+      <p class="hint">创建后可以逐日加入动作，点击组次修改目标。课表保存在本机，包含在 JSON 备份里。</p>
+      <p id="creationHint" role="alert"></p>
+      <button type="submit" class="btn primary">创建并编排动作 →</button>
+    </form>
+  </dialog>
   <details class="picker" id="picker">
     <summary>30 秒选计划 <span>按经验、时间和目标匹配</span></summary>
     <div class="q"><h5>你的训练经验</h5><span class="seg">
@@ -64,6 +79,11 @@
       <button class="chip" data-k="goal" data-v="cut">减脂</button>
       <button class="chip" data-k="goal" data-v="strength">提升力量</button>
       <button class="chip" data-k="goal" data-v="restart">重启训练</button></span></div>
+    <div class="q"><h5>可用器械</h5><span class="seg">
+      <button class="chip on" data-k="equipment" data-v="all">不限</button>
+      <button class="chip" data-k="equipment" data-v="db">哑铃与训练凳</button>
+      <button class="chip" data-k="equipment" data-v="machine">器械与绳索</button>
+      <button class="chip" data-k="equipment" data-v="home">居家与弹力带</button></span></div>
     <div class="res" id="pkRes"></div>
   </details>
 
@@ -97,6 +117,8 @@
 <script defer src="assets/js/data-plans-b.js"></script>
 <script defer src="assets/js/data-plans-c.js"></script>
 <script defer src="assets/js/data-plans-d.js"></script>
+<script defer src="assets/js/data-plans-e.js"></script>
+<script defer src="assets/js/studio.js"></script>
 <script defer src="assets/js/data-evidence.js"></script>
 <script defer src="assets/js/calc.js"></script>
 <script defer src="assets/js/app.js"></script>

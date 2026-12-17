@@ -88,15 +88,15 @@ t("sessionStats：三组各自计容量", () => {
   assert.equal(st.vol, 600 + 480 + 460);
 });
 t("sessionStats：空记录返回 0", () => assert.deepEqual(C.sessionStats({}), { sets: 0, vol: 0 }));
-t("sessionStats：空组也计数（口径与原实现一致）", () => {
+t("sessionStats：空行不计入正式组", () => {
   const st = C.sessionStats({ entries: [{ sets: [{ w: 0, r: 0 }] }] });
-  assert.equal(st.sets, 1);
+  assert.equal(st.sets, 0);
   assert.equal(st.vol, 0);
 });
 t("isEffectiveSet：打勾算有效，全空不算", () => {
   assert.equal(C.isEffectiveSet({ done: true }), true);
   assert.equal(C.isEffectiveSet({ w: 60, r: 10 }), true);
-  assert.equal(C.isEffectiveSet({ w: 0, r: 10 }), false);
+  assert.equal(C.isEffectiveSet({ w: 0, r: 10 }), true);
   assert.equal(C.isEffectiveSet({}), false);
 });
 
@@ -116,13 +116,13 @@ t("parseTargetSets：计时与 RPE 类不解析（返回 null）", () => {
   assert.equal(C.parseTargetSets("6 天版按 A 轮再来一次，可换变式"), null);
   assert.equal(C.parseTargetSets(""), null);
 });
-t("nextWeight：加重档位 1 / 2.5 / 5 kg", () => {
-  assert.equal(C.nextWeight(5), 6);
-  assert.equal(C.nextWeight(15), 17.5);
-  assert.equal(C.nextWeight(30), 32.5);
-  assert.equal(C.nextWeight(60), 65);
-  assert.equal(C.nextWeight(100), 105);
+t("新手模板只在 2.5–5% 范围内给出增量，无档位时返回 0", () => {
+  assert.equal(C.nextWeight(5), 0);
   assert.equal(C.nextWeight(0), 0);
+  for (const w of [10,15,30,40,60,100,150]) {
+    const next = C.nextWeight(w);
+    assert.ok(next >= 1.025*w && next <= 1.05*w);
+  }
 });
 t("progression：无历史 → 首次提示", () => {
   const s = C.progression("3×8–12", []);
@@ -132,7 +132,7 @@ t("progression：无历史 → 首次提示", () => {
 t("progression：全到上限 → 建议加重到下一档", () => {
   const s = C.progression("3×8–12", [{ w: 60, r: 12 }, { w: 60, r: 12 }, { w: 60, r: 12 }]);
   assert.equal(s.kind, "up");
-  assert.equal(s.w, 65);
+  assert.equal(s.w, 62.5);
 });
 t("progression：到下限未到上限 → 沿用重量推次数", () => {
   const s = C.progression("3×8–12", [{ w: 65, r: 8 }, { w: 65, r: 10 }]);
@@ -157,7 +157,7 @@ t("progression：未完成目标组数不提示加重", () => {
   assert.equal(C.progression("5×5", [{ w: 50, r: 5 }]).kind, "push");
 });
 t("progression：重量不一致、只有预填重量时不误报", () => {
-  assert.equal(C.progression("2×8", [{ w: 30, r: 8 }, { w: 60, r: 8 }]).kind, "push");
+  assert.equal(C.progression("2×8", [{ w: 30, r: 8 }, { w: 60, r: 8 }]).kind, "mixed");
   assert.equal(C.progression("3×8", [{ w: 50, r: 0 }]), null);
 });
 t("progression：目标解析不了 → 不建议（返回 null）", () => {
@@ -255,7 +255,7 @@ t("weekReview：肌群行按组数分档（<10 low / 10–20 ok / >20 high）", 
   assert.equal(high.rows[0].level, "high");
   assert.equal(high.rows[0].muscle, "胸");
 });
-t("weekReview：只统计有效组（打勾或重量次数齐全）", () => {
+t("weekReview：只统计有效组（次数、时长或打勾）", () => {
   const r = C.weekReview([
     { date: "2026-11-04", entries: [{ ex: "bench", sets: [{ w: 0, r: 0 }, { w: 60, r: 8 }, { done: true }] }] }
   ], "2026-11-04", muscleOf);
@@ -267,12 +267,12 @@ t("weekReview：无上周数据 → deltaPct 为 null", () => {
   assert.equal(r.deltaPct, null);
 });
 t("weekReview：频率不足与容量下降给出建议", () => {
-  const one = C.weekReview([{ date: "2026-11-04", entries: [{ ex: "bench", sets: [{ w: 50, r: 10 }] }] }], "2026-11-04", muscleOf);
+  const one = C.weekReview([{ date: "2026-11-04", entries: [{ ex: "bench", sets: [{ w: 50, r: 10 }] }] }], "2026-11-08", muscleOf);
   assert.ok(one.tips.some((t) => t.indexOf("≥2 次") > -1));
   const drop = C.weekReview([
     { date: "2026-11-04", entries: [{ ex: "bench", sets: [{ w: 50, r: 10 }] }] },
     { date: "2026-10-28", entries: [{ ex: "bench", sets: [{ w: 50, r: 10 }, { w: 50, r: 10 }, { w: 50, r: 10 }] }] },
-  ], "2026-11-04", muscleOf);
+  ], "2026-11-08", muscleOf);
   assert.ok(drop.tips.some((t) => t.indexOf("降了") > -1));
 });
 t("weekReview：空数据返回结构完整的空结果", () => {
@@ -308,9 +308,9 @@ t("sessionsToCsv：表头 + 每行一组，容量正确", () => {
       entries: [{ ex: "db-bench", name: "哑铃卧推", sets: [{ w: 30, r: 10, done: true }, { w: 30, r: 8 }] }] }
   ]);
   const lines = csv.trim().split("\r\n");
-  assert.equal(lines[0], "日期,计划,训练日,动作,动作id,组号,重量kg,次数,完成,容量kg");
+  assert.equal(lines[0], "日期,计划,训练日,动作,动作id,组号,重量kg,次数,完成,容量kg,时长秒");
   assert.equal(lines.length, 3);
-  assert.equal(lines[1], "2026-11-04,新手全身启航,周一 · 全身 A,哑铃卧推,db-bench,1,30,10,1,300");
+  assert.equal(lines[1], "2026-11-04,新手全身启航,周一 · 全身 A,哑铃卧推,db-bench,1,30,10,1,300,");
   assert.equal(lines[2].split(",")[8], "");
 });
 t("sessionsToCsv：含逗号/引号/换行的字段按 RFC 4180 转义", () => {
@@ -395,6 +395,96 @@ t("多项导入失败后还原已写的旧值和不存在的键", () => {
   assert.deepEqual(state, new Map([["a", "[1,2,3]"], ["b", "false"]]));
   B.commit(storage, { a: null, b: true, c: [log] });
   assert.deepEqual([...state], [["b", "true"], ["c", JSON.stringify([log])]]);
+});
+
+t("单动作历史：仅计算所选动作，不混入同次其他项目", () => {
+  const rows = C.exerciseHistory([{ date:"2026-12-15", entries:[
+    {ex:"squat",sets:[{w:50,r:8},{w:40,r:6}]}, {ex:"row",sets:[{w:30,r:6}]}] }],"squat","2026-12-16");
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].volume,640);
+});
+t("单动作历史：过滤只有预填重量的组，保留自重和计时", () => {
+  const sample = [{date:"2026-12-16", entries:[{ex:"pushup",sets:[{w:12,r:0},{w:0,r:10},{done:true}]}]}];
+  assert.equal(C.exerciseHistory(sample,"pushup","2026-12-16")[0].sets.length,2);
+  assert.deepEqual(C.exerciseHistory(sample,"pushup","2026-12-15"),[]);
+});
+t("单动作历史：同日多练逐次保留，补录归位", () => {
+  const rows=["01","16","16"].map(x=>({date:"2026-12-"+x,entries:[{ex:"x",sets:[{done:true}]}]}));
+  assert.deepEqual(C.exerciseHistory(rows,"x","2026-12-16").map(x=>x.date),["2026-12-16","2026-12-16","2026-12-01"]);
+});
+t("2.0 继续接受旧草稿和课表", () => {
+  const old={v:1,date:"2026-12-15",plan:"beginner",day:0,entries:[{ex:"db-bench",sets:[{w:22.5,r:9}]}]};
+  assert.deepEqual(B.prepare({draft:old,customs:[]}).names.sort(),["customs","draft"]);
+});
+t("2.0 图解覆盖完整且区分卧推变体", () => {
+  require(path.join(root,"assets/js/studio.js"));
+  const S=globalThis.IG_STUDIO;
+  assert.equal(Object.keys(S.library).length,60);
+  assert.equal(new Set(["bench-press","db-bench","incline-db-press"].map(id=>S.frames(id))).size,3);
+  assert.notEqual(S.frames("inverted-row"),S.frames("pullup"));
+  assert.equal(S.svg("unsupported"),"");
+});
+
+t("预填、仅重量都不推进课表或进入 CSV，保留自重和计时", () => {
+  const pending = {...log,entries:[{ex:"x",sets:[{w:20},{w:20,r:8,copied:true}]}]};
+  assert.equal(C.nextDay(plan,[pending]),0);
+  assert.equal(C.sessionStats(pending).sets,0);
+  assert.equal(C.sessionsToCsv([pending]).trim().split("\r\n").length,1);
+  assert.equal(C.recorded({r:8}),true);
+  assert.equal(C.recorded({sec:30}),true);
+});
+t("时长往返，无虚构次数或容量", () => {
+  const timed = {...log, entries:[{ex:"plank",sets:[{sec:45,r:0,w:5}]}]};
+  assert.equal(B.prepare({sessions:[timed]}).names.length,1);
+  assert.deepEqual(C.sessionStats(timed),{sets:1,vol:0});
+  assert.match(C.sessionsToCsv([timed]).trim(),/,0,45$/);
+  assert.match(C.setLabel(timed.entries[0].sets[0]), /45 秒/);
+  assert.equal(C.timedTarget("30–40 秒/侧 ×3"),true);
+  assert.equal(C.timedTarget("3×15（慢速离心 3 秒）"),false);
+  timed.entries[0].sets[0].r=1;
+  assert.throws(()=>B.prepare({sessions:[timed]}));
+});
+t("经典 5×5 按动作选择增量，第三次失败才减载", () => {
+  const p={id:"strength-5x5"}, rule=C.ruleFor(p,"bench-press","5×5");
+  const win=Array(5).fill({w:40,r:5}), fail=win.slice(0,4).concat({w:40,r:4});
+  assert.equal(C.progression("5×5",win,[],rule).w,42.5);
+  assert.equal(C.progression("5×5",fail,fail,rule).kind,"grind");
+  assert.equal(C.progression("5×5",fail,fail,rule,fail).kind,"deload");
+  assert.equal(C.progression("5×5",fail,fail,rule,win).kind,"grind");
+  assert.equal(C.ruleFor(p,"bb-row","5×5"),null);
+  assert.equal(C.ruleFor(p,"deadlift","1×5").increment,2.5);
+  assert.equal(C.ruleFor(p,"bench-press","3×10"),null);
+  assert.deepEqual(C.ruleFor({id:"my-x",sourcePlan:p.id},"bench-press","5×5"),rule);
+});
+t("其余模板和自由训练不套用新手增量", () => {
+  for (const id of ["upper-lower","ppl","fat-loss","home-bodyweight","dumbbell-duo","machine-basics","my-custom","ig-free"]) {
+    const rule=C.ruleFor({id},"db-bench","3×8");
+    assert.equal(C.progression("3×8",Array(3).fill({w:20,r:8}),[],rule),null);
+  }
+});
+t("所有减载值严格低于原重量，不存在合适档位时不给具体数值", () => {
+  for(let w=0.25;w<=200;w+=0.25) assert.ok(C.deloadWeight(w) >= 0 && C.deloadWeight(w)<w);
+  for(const w of [1,2,5,10]) assert.equal(C.deloadWeight(w),0);
+});
+t("宏量分配超过目标时标记无解",()=>{
+  assert.equal(C.macros(1525,100,"cut").feasible,false);
+  assert.equal(C.macros(2400,75,"maintain").feasible,true);
+});
+t("周一同比只算上周一，跨年同样适用",()=>{
+  const dates=["2026-12-28","2026-12-30","2027-01-01","2027-01-04"];
+  const r=C.weekReview(dates.map(date=>({...log,date})),dates[3]);
+  assert.equal(r.prev.days,1);assert.equal(r.deltaPct,0);assert.equal(r.complete,false);
+  assert.ok(!r.tips.join("").includes("降了"));
+});
+t("损坏的旧草稿可跳过，禁止选中异常类别或伪造来源",()=>{
+  const draft={...log,v:1,day:0,entries:[{ex:"x",sets:[{w:-1,r:10}]}]};
+  const data={sessions:[log],draft,body:[]};
+  assert.throws(()=>B.prepare(data));
+  assert.equal(B.inspect(data).filter(row=>row.valid).length,2);
+  assert.deepEqual(B.select(data,["sessions"]),{sessions:[log]});
+  assert.throws(()=>B.select(data,["draft"]));
+  assert.throws(()=>B.select(data,[]));
+  assert.throws(()=>B.inspect({...data,app:"foreign"}));
 });
 
 console.log("─".repeat(50));

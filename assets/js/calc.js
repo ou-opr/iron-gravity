@@ -32,6 +32,7 @@
     var fat = Math.round(wt * (cut ? 0.9 : 1.0));
     var carb = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));
     return {
+      feasible: protein * 4 + fat * 9 <= kcal,
       protein: protein,
       fat: fat,
       carb: carb,
@@ -72,12 +73,21 @@
     return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
   }
 
-  /* 训练记录统计（与原实现一致：所有录入的组都计数，不做有效组过滤 ——
-     「有效组」的判定在周容量里单独做，两处口径不同是有意的） */
+  // 老版本可含只填重量的占位行。保留源数据，统计、历史建议和导出跳过占位。
+  function recorded(x) { return !!x && !x.copied && (x.done === true || x.r > 0 || x.sec > 0); }
+  function timedTarget(target) {
+    return /秒/.test(String(target || "").replace(/（[^）]*）|\([^)]*\)/g, ""));
+  }
+  function setLabel(x) {
+    if (x.sec > 0) return (x.w ? x.w + " kg · " : "") + x.sec + " 秒";
+    if (!x.r) return (x.w ? x.w + " kg" : "") + (x.done ? " 已完成" : " 预填");
+    return x.w ? x.w + "×" + x.r : x.r + " 次";
+  }
   function sessionStats(s) {
     var sets = 0, vol = 0;
     ((s && s.entries) || []).forEach(function (en) {
       (en.sets || []).forEach(function (x) {
+        if (!recorded(x)) return;
         sets++;
         vol += (+x.w || 0) * (+x.r || 0);
       });
@@ -85,10 +95,8 @@
     return { sets: sets, vol: Math.round(vol) };
   }
 
-  /* 有效组判定：打勾，或重量与次数都填了（周容量 / 周报用） */
-  function isEffectiveSet(x) {
-    return !!(x && (x.done || (x.w > 0 && x.r > 0)));
-  }
+  // 次数可用于徒手训练，计时组不参加重量 × 次数的负荷计算。
+  function isEffectiveSet(x) { return recorded(x); }
 
   /* ?day= 使用可记录训练日的下标。休息和说明行不占位置。 */
   function trainingDays(plan) {
@@ -104,10 +112,26 @@
   function nextDay(plan, sessions) {
     var days = trainingDays(plan);
     if (!days.length) return -1;
-    var last = recentFirst(sessions).find(function (s) { return s.plan === plan.id; });
+    var last = recentFirst(sessions).find(function (s) { return s.plan === plan.id && sessionStats(s).sets > 0; });
     var i = last ? days.findIndex(function (d) { return dayTitle(d) === last.day; }) : -1;
     if (plan.id === "strength-5x5" && i === 2) return 1;
     return (i + 1) % days.length;
+  }
+
+  /* 只提取一个动作；同日多次训练逐条保留，记录的自重次数也可回看。 */
+  function exerciseHistory(sessions, id, today) {
+    var rows = [];
+    recentFirst(sessions).forEach(function (s) {
+      if (!s.date || s.date > today) return;
+      var sets = [];
+      (s.entries || []).forEach(function (e) {
+        if (e.ex === id) (e.sets || []).forEach(function (x) {
+          if (recorded(x)) sets.push(x);
+        });
+      });
+      if (sets.length) rows.push({ date:s.date, sets:sets, volume:sessionStats({entries:[{sets:sets}]}).vol });
+    });
+    return rows;
   }
 
   function initialRows(target) {
@@ -123,32 +147,41 @@
   function parseTargetSets(str) {
     var s = String(str || "").replace(/（[^）]*）/g, "").replace(/\([^)]*\)/g, "").trim();
     if (!s || /秒/.test(s)) return null;
-    var m = s.match(/^(\d+)\s*×\s*(\d+)(?:\s*[–—-]\s*(\d+))?/);
+    var m = s.match(/^(\d+)\s*[×xX]\s*(\d+)(?:\s*[–—-]\s*(\d+))?/);
     if (!m) return null;
     var min = +m[2], max = m[3] ? +m[3] : min;
-    if (max < min) max = min;
+    if (!min || !+m[1] || max < min) return null;
     return { sets: +m[1], min: min, max: max };
   }
 
-  /* 加重档位：对应计划规则里的「+2.5–5%」——大重量取 5kg（约 5%），中重量 2.5kg，轻重量 1kg */
-  function nextWeight(w) {
+  // 只为写明数值规则的模板给出具体重量。复制课表保留来源，按实际目标重新判断。
+  function ruleFor(plan, ex, target) {
+    var source = plan.sourcePlan || plan.id;
+    if (source === "beginner") return { mode:"percent", failures:2 };
+    if (source !== "strength-5x5") return null;
+    var spec = parseTargetSets(target);
+    if (!spec || spec.min !== 5 || spec.max !== 5 || spec.sets !== (ex === "deadlift" ? 1 : 5)) return null;
+    if (["squat","deadlift","bench-press","ohp"].indexOf(ex) < 0) return null;
+    return { mode:"fixed", failures:3, increment:2.5 };
+  }
+  function nextWeight(w, rule) {
     var W = +w || 0;
     if (W <= 0) return 0;
-    var inc = W >= 40 ? 5 : W >= 10 ? 2.5 : 1;
-    return Math.round((W + inc) * 10) / 10;
+    if (rule && rule.mode === "fixed") return Math.round((W + rule.increment) * 100) / 100;
+    // 从常见档位中取处于模板 2.5–5% 区间内的最小值。
+    var step = [0.5, 1, 1.25, 2.5, 5].find(function (n) { return n >= W * 0.025 && n <= W * 0.05; });
+    return step ? Math.round((W + step) * 100) / 100 : 0;
   }
 
-  /* 减重档位：对应计划规则里的「减重 10% 重新爬坡」，取整到 2.5kg 档 */
   function deloadWeight(w) {
     var W = +w || 0;
-    if (W <= 0) return 0;
-    return Math.round(W * 0.9 / 2.5) * 2.5;
+    var lower = Math.round(W * 0.9 / 2.5) * 2.5;
+    return lower > 0 && lower < W ? lower : 0;
   }
 
-  /* 依据计划目标 + 最近两次的各组 {w, r}，给出本次建议。
-   * 判定只看负重 >0 的组（自重动作单独谈次数）；返回 { kind, w, msg }，w 为建议填入的重量（0 = 无重量可填）。
-   * v1.2 新增平台期减载：同一重量连续两次都没碰到区间下限 → 按计划规则减重 10% 重新爬坡。 */
-  function progression(target, lastSets, prevSets) {
+  function progression(target, lastSets, prevSets, rule, thirdSets) {
+    if (rule === undefined) rule = { mode:"percent", failures:2 };
+    if (!rule) return null;
     var tgt = parseTargetSets(target);
     if (!tgt) return null;
     var sets = (lastSets || []).filter(function (x) { return x && (+x.r || 0) > 0; });
@@ -168,23 +201,29 @@
     }
     var W = 0;
     wSets.forEach(function (x) { if ((+x.w || 0) > W) W = +x.w; });
+    if (wSets.length !== sets.length || wSets.some(function (x) { return +x.w !== W; })) {
+      return { kind:"mixed", w:0, msg:"上次各组负重不同，请逐组对照记录。" };
+    }
     var allUp = wSets.length >= tgt.sets && wSets.every(function (x) { return +x.w === W && +x.r >= tgt.max; });
     var allMin = wSets.every(function (x) { return (+x.r || 0) >= tgt.min; });
     if (allUp) {
-      var nw = nextWeight(W);
+      var nw = nextWeight(W, rule);
+      if (!nw) return { kind:"manual", w:0, msg:"已达到目标上限，常用档位不匹配，请核对器械后自行调整。" };
       return { kind: "up", w: nw, msg: "上次 " + W + " kg 全部到上限 " + tgt.max + " 次：本次可加重到 " + nw + " kg" };
     }
     if (!allMin) {
-      /* 平台期判定：上次有组没到下限，且上上次同一重量也全军没到下限 → 减载 */
-      var pWSets = (prevSets || []).filter(function (x) { return x && x.w > 0 && x.r > 0; });
-      var pW = 0;
-      pWSets.forEach(function (x) { if ((+x.w || 0) > pW) pW = +x.w; });
-      var pAllBad = pW > 0 && pWSets.every(function (x) { return (+x.r || 0) < tgt.min; });
-      if (pW === W && pAllBad && wSets.every(function (x) { return +x.r < tgt.min; })) {
-        var dw = deloadWeight(W);
-        return { kind: "deload", w: dw, msg: "同一重量连续两次没到下限 " + tgt.min + " 次：按计划规则减到 " + dw + " kg 重新爬坡" };
+      function missed(rows) {
+        var actual = (rows || []).filter(recorded);
+        if (!actual.length || !actual.every(function (x) { return +x.w === W && x.r > 0; })) return false;
+        if (rule.mode === "fixed") return actual.length >= tgt.sets && actual.some(function (x) { return x.r < tgt.min; });
+        return actual.every(function (x) { return x.r < tgt.min; });
       }
-      return { kind: "grind", w: W, msg: "上次有组没到下限 " + tgt.min + " 次：沿用 " + W + " kg 把动作质量做稳（吃力就减 10%）" };
+      if (missed(lastSets) && missed(prevSets) && (rule.failures === 2 || missed(thirdSets))) {
+        var dw = deloadWeight(W);
+        return { kind:"deload", w:dw, msg:"同一重量连续 " + rule.failures + " 次未达标。" +
+          (dw ? "按课表减到 " + dw + " kg 重新爬坡" : "暂无合适的减重档位，请核对器械。") };
+      }
+      return { kind:"grind", w:W, msg:"上次未达目标，暂不加重。上次记录 " + W + " kg" };
     }
     return { kind: "push", w: W, msg: "沿用 " + W + " kg：每组往上限 " + tgt.max + " 次推，全到了再加重" };
   }
@@ -240,6 +279,11 @@
     if (!wk) return out;
     var prevStart = new Date(wk); prevStart.setDate(prevStart.getDate() - 7);
     var curKey = isoLocal(wk), prevKey = isoLocal(prevStart);
+    var through = new Date(todayIso + "T00:00:00");
+    var fullWeek = through.getDay() === 0;
+    through.setDate(through.getDate() - 7);
+    var prevEnd = isoLocal(through);
+    out.complete = fullWeek;
     var seenCur = {}, seenPrev = {};
 
     ((sessions || [])).forEach(function (s) {
@@ -249,7 +293,7 @@
       if (!st) return;
       var key = isoLocal(st);
       var isCur = key === curKey, isPrev = key === prevKey;
-      if (!isCur && !isPrev) return;
+      if (!isCur && (!isPrev || d > prevEnd)) return;
       var sets = 0, vol = 0, counted = false;
       (s.entries || []).forEach(function (en) {
         var m = muscleOf ? String(muscleOf(en.ex) || "其他") : "其他";
@@ -282,6 +326,11 @@
     });
     out.rows.sort(function (a, b) { return b.sets - a.sets; });
 
+    if (!fullWeek) {
+      out.tips.push("本周进行中，数据与上周同期比较。周日再查看整周训练分布。");
+      if (out.deltaPct === null) out.tips.push("上周同期无负重容量，暂不计算变化率。");
+      return out;
+    }
     /* 建议：频率 → 容量变化 → 单肌群过高/偏低（都与站内证据主张同一口径） */
     if (out.cur.days < 2) {
       out.tips.push("本周练了 " + out.cur.days + " 天：同一肌群每周 ≥2 次的频率更利于增长（证据等级 B），把训练拆开比一次练爆好。");
@@ -294,6 +343,7 @@
     var lows = out.rows.filter(function (r) { return r.level === "low"; });
     if (highs.length) out.tips.push(highs.map(function (r) { return r.muscle; }).join("、") + " 本周超过 20 组：单肌群过高时边际收益递减，留出恢复。");
     if (lows.length) out.tips.push(lows.map(function (r) { return r.muscle; }).join("、") + " 本周不足 10 组：想练的肌群至少安排 2 个动作、每周 2 次。");
+    if (!out.tips.length) out.tips.push("本周记录已汇总，可在历史中回看各组表现。");
     if (!out.cur.days && !out.prev.days) out.tips.push("本周还没有训练记录——先记一次，复盘才有东西可看。");
     return out;
   }
@@ -338,14 +388,15 @@
     return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
   function sessionsToCsv(sessions) {
-    var head = ["日期", "计划", "训练日", "动作", "动作id", "组号", "重量kg", "次数", "完成", "容量kg"];
+    var head = ["日期", "计划", "训练日", "动作", "动作id", "组号", "重量kg", "次数", "完成", "容量kg", "时长秒"];
     var rows = [head.map(csvCell).join(",")];
     ((sessions || [])).forEach(function (s) {
       ((s && s.entries) || []).forEach(function (en) {
         (en.sets || []).forEach(function (x, i) {
+          if (!recorded(x)) return;
           rows.push([
             s.date || "", s.planName || s.plan || "", s.day || "", en.name || "", en.ex || "",
-            i + 1, +x.w || 0, +x.r || 0, x.done ? "1" : "", Math.round((+x.w || 0) * (+x.r || 0))
+            i + 1, +x.w || 0, +x.r || 0, x.done ? "1" : "", Math.round((+x.w || 0) * (+x.r || 0)), x.sec || ""
           ].map(csvCell).join(","));
         });
       });
@@ -366,6 +417,8 @@
     recentFirst: recentFirst,
     nextDay: nextDay,
     initialRows: initialRows,
+    exerciseHistory: exerciseHistory,
+    recorded: recorded, timedTarget: timedTarget, setLabel: setLabel, ruleFor: ruleFor,
     sessionStats: sessionStats,
     isEffectiveSet: isEffectiveSet,
     parseTargetSets: parseTargetSets,

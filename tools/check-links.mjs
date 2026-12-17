@@ -40,7 +40,9 @@ for (const f of fs.readdirSync(root).filter((x) => x.endsWith('.html'))) {
   for (const m of html.matchAll(/(?:href|src)="([^"#]+?)(?:#[^"]*)?"/g)) {
     const u = m[1];
     if (/^(https?:|mailto:|data:)/.test(u)) continue;
-    internal.push({ from: f, to: u, ok: fs.existsSync(path.join(root, u)) });
+    // 查询参数交给页面脚本处理。保留原链接用于报告，文件检查只看路径。
+    const localPath = u.split("?", 1)[0] || f;
+    internal.push({ from: f, to: u, ok: fs.statSync(path.join(root, localPath), { throwIfNoEntry: false })?.isFile() === true });
   }
 }
 

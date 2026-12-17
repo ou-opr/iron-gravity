@@ -58,7 +58,8 @@ console.log("铁引力 · 回归链\n" + "─".repeat(64));
 /* 3. 几何自检 / 4. 映射 */
 {
   const r = run("art/angle_check.mjs");
-  record("几何自检", r.code === 0, r.last);
+  const studio = run("art/studio-cards.mjs");
+  record("几何自检", r.code === 0 && studio.code === 0, r.last + " · " + (studio.code ? studio.err : studio.last));
 }
 {
   const r = run("art/map_check.mjs");

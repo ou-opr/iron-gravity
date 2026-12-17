@@ -3,7 +3,7 @@ window.FIT_PLANS = window.FIT_PLANS || [];
 window.FIT_PLANS.push(
 {id:"beginner", name:"新手全身启航", en:"Full-Body Starter", freq:"每周 3 天", duration:"第 1–8 周", level:"零基础",
  goal:"建立动作模式 · 全身均衡发展",
- desc:"A/B 两套全身训练交替，每次 6 个动作覆盖全身。动作模式优先、重量其次，是唯一推荐给纯新手的起步方案。",
+ desc:"A/B 两套全身训练交替，每次 6 个动作覆盖全身。动作模式优先、重量其次，适合用来熟悉基本动作。",
  fit:"完全没练过 / 中断很久想重启",
  schedule:[
   {day:"周一", label:"全身 A", items:[{ex:"goblet-squat", sets:"3×8–12"},{ex:"db-bench", sets:"3×8–12"},{ex:"db-row", sets:"3×8–12"},{ex:"db-shoulder-press", sets:"3×8–12"},{ex:"glute-bridge", sets:"3×10–15"},{ex:"dead-bug", sets:"3×8–10/侧"}]},

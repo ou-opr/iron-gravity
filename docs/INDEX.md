@@ -1,9 +1,9 @@
 # 铁引力 IRON GRAVITY · 仓库分类索引（docs/INDEX.md）
 
-> **工作版本 v1.6.0（2026-12-16）**。10 页 HTML 与 assets 约 1.56 MiB。详见 [界面升级](REDESIGN-1.6.md) 与 [项目评估](UPGRADE-1.5.md)。
-> 本地全量回归共 11 项，含 73 项单元测试、219 项冒烟断言、20 组无障碍检查、64 条外链、61 条视频和 11 篇文献接口核验。
+> **工作版本 v2.1.0（2026-12-17）**。10 页 HTML 与 assets 约 1.64 MiB。详见 [新版训练中心](STUDIO-2.0.md) 与 [项目评估](UPGRADE-1.5.md)。
+> 本地全量回归共 11 项，含 86 项单元测试、253 项冒烟断言、20 组无障碍检查、64 条外链、61 条视频和 11 篇文献接口核验。
 > 相关文档：根 `README.md`（怎么用/怎么维护/怎么部署）· `docs/PLAN.md`（方案与逐版自审）· `docs/REVIEW-FIXES.md`（外部评审台账）· `docs/screenshots/MANIFEST.md`（截图清单）· `docs/ATTRIBUTION.md`（许可）
-> **版本口径**：对外已发布 **1.0.0 → 1.4.0**。1.0.0 之前有 5 轮内部迭代（内部编号 v14 → v18），内容已全部并入 1.0.0；那几轮的记录见 `CHANGELOG.md` 的「开发期迭代记录」，本文档不再标注内部编号。
+> **版本口径**：对外已发布 **1.0.0 → 1.6.0**。1.0.0 之前有 5 轮内部迭代（内部编号 v14 → v18），内容已全部并入 1.0.0；那几轮的记录见 `CHANGELOG.md` 的「开发期迭代记录」，本文档不再标注内部编号。
 
 > v12 说明：外部评审修复台账见 `docs/REVIEW-FIXES.md`（P0×2 / P1×5 / P2×8 逐条核验与处理：修 13 项、评审判定有误 1 项（`.mbox.err` 实为在用）、有意保留 1 项（动态模板内联样式））；
 > 新增站点级文件 `robots.txt`、`sitemap.xml`，工具 `tools/fix-review-p2.mjs`（og/apple meta + defer + manifest 相对路径，幂等可复跑）。
@@ -34,21 +34,23 @@
 | `README.md`（根） | 项目说明（v12 已重写为准确版） |
 
 ## 二、数据层 `assets/js/data-*.js`（功能主链路）
-`data-exercises-a~f`（60 动作）· `data-plans-a~d`（6 计划）· `data-nutrition-a~b` · `data-videos-a~d` · `data-glossary-a~b` · `data-warmup.js`（8 步热身）· `data-portions.js`（30 份量锚点）· **`data-muscles-map.js`（60 动作→肌群映射，atlas 的数据源，`map_check` 守着 0 非法 id）**
+`data-exercises-a~f`（60 动作）· `data-plans-a~e`（8 计划）· `data-nutrition-a~b` · `data-videos-a~d` · `data-glossary-a~b` · `data-warmup.js`（8 步热身）· `data-portions.js`（30 份量锚点）· **`data-muscles-map.js`（60 动作→肌群映射，atlas 的数据源，`map_check` 守着 0 非法 id）**
 
 ## 三、图层与逻辑 `assets/js/`（功能主链路）
 - `navigation.js` —— 快速查找、移动端导航与快捷键
 - `app.js` —— 页面逻辑（渲染/存储/主题/周容量/退阶/上次记录提示/休息计时器/atlas 默认面板+懒渲染）
+- `log-tools.js` 和 `recovery.js` 管理训练组输入、分类恢复窗口与本机恢复点。
 - `backup.js` —— 备份校验、导入回滚和变更提示
 - `calc.js` —— **纯函数**：BMR / 目标热量 / 宏量 / Epley 1RM / 百分比表 / 周起始 / 容量统计；`app.js` 与 `tools/unit-tests.mjs` 共用同一份实现
 - `data-evidence.js` —— **证据**：8 主张 + 11 文献（PMID 已核）+ 60 条注意人群 + 23 条退阶路径 + **60/60 动作教学视频**（每条 oEmbed 核验）
-- **`ex-art-placard.js`** —— 23 个动作帧模板（两帧·黑底白线）+ 8 部位级面板 + `keyFor` 映射
+- **`studio.js`** —— 60 个动作共 133 个阶段，负责绘制、交互和本地 SVG 导出。`tools/art/studio-cards.mjs` 独立校验并导出全套图册。
+- **`ex-art-placard.js`** —— 后备的 23 个动作帧模板（两帧·黑底白线）+ 8 部位级面板 + `keyFor` 映射
 - **`ex-art.js`** —— v6 剪影兜底层（可整体关闭，删文件即回退）
 - **`ex-art-atlas.js` + `anatomy-atlas.js`** —— 肌群级解剖（89 区域数据，Apache-2.0，41KB）
 - ~~`data-art-ai.js`~~（已删，AI 层 2026-10-15 移除）
 
 ## 四、样式与 PWA `assets/css/`（功能主链路）
-`style.css` 负责组件、图层和打印。`interface.css` 负责响应式布局与双主题。`manifest.json` 与 `assets/img/` 提供安装信息、图标、品牌图和分享图。
+`style.css` 负责组件、图层和打印。`interface.css` 负责响应式布局与双主题，`studio.css` 负责 2.0 导航、课表和动作图解。`manifest.json` 与 `assets/img/` 提供安装信息、图标、品牌图和分享图。
 
 ## 五、许可与文档 `docs/`
 - **`ATTRIBUTION.md`** —— 图源许可盘点（OpenStax NC-SA 拒引 / Everkinetic SA 传染拒引 / 厂商版权拒引；@emmorts/body-muscles 已引入；AI 层已移除的历史记录）
@@ -71,8 +73,8 @@
 | `set-domain.mjs` | **部署** | 一键替换 canonical / og:image / sitemap / robots；幂等 |
 | `lib/chrome.mjs` | 基础设施 | 跨平台 Chrome 定位 + headless DOM 导出（`$CHROME` → 常见路径 → PATH） |
 | `check-media.mjs` | **媒体验证（新增）** | `data-evidence.js` 里的链接不经过 HTML，`check-links` 扫不到：61 条视频走 YouTube oEmbed（200 = 存在且可嵌入，并比对标题）、11 篇文献走 NCBI esummary 批量核对；退出码 1 表示有链接失效 |
-| `unit-tests.mjs` | **单元测试（新增）** | `assets/js/calc.js` 与 `backup.js` 的 73 项测试（BMR / 目标热量 / 宏量 / Epley 1RM / 百分比表 / 周起始跨年 / 容量口径）；`node:assert`，零框架 |
-| `validate.mjs / selftest.mjs / check-links.mjs / serve.mjs / serve.cmd / smoke.html` | **常规测试链路** | 每批必跑（冒烟**219 项**断言；外链 64 条，限流串行复核；selftest 覆盖 51 个预缓存文件与 sw.js） |
+| `unit-tests.mjs` | **单元测试（新增）** | `assets/js/calc.js` 与 `backup.js` 的 86 项测试（BMR / 目标热量 / 宏量 / Epley 1RM / 百分比表 / 周起始跨年 / 容量口径）；`node:assert`，零框架 |
+| `validate.mjs / selftest.mjs / check-links.mjs / serve.mjs / serve.cmd / smoke.html` | **常规测试链路** | 每批必跑（冒烟**253 项**断言；外链 64 条，限流串行复核；selftest 覆盖 56 个预缓存文件与 sw.js） |
 | `check-all.sh` | 兼容入口 | 内部转 `node tools/check-all.mjs`；`bash tools/check-all.sh review` 仍可重出图示复核图 |
 | `audit-css-a11y.mjs` | **质量审计（新增）** | CSS 变量定义/使用一致性（防 `--fg` 类事故）、未使用类检测、逐页无障碍静态项 |
 | `fix-review-p2.mjs` / `fix-a11y-v12.mjs` | **批量修复器（v12 新增，幂等可复跑）** | 前者：og·apple meta / 外部脚本 defer / manifest 相对路径；后者：跳过链接、`#main`、图标 aria-hidden、aria-live、内联样式归一 |

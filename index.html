@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>铁引力 IRON GRAVITY · 中文循证健身指南</title>
-<meta name="description" content="铁引力：中文循证健身指南。60 个精选动作、6 套训练计划、饮食计算器与四平台创作者精选视频，一条路径从零到进阶。">
+<meta name="description" content="铁引力：中文循证健身指南。60 个精选动作、8 套训练计划、饮食计算器与四平台创作者精选视频，一条路径从零到进阶。">
 <link rel="canonical" href="https://ou-opr.github.io/iron-gravity/index.html">
 <meta property="og:title" content="铁引力 IRON GRAVITY · 中文循证健身指南">
-<meta property="og:description" content="铁引力：中文循证健身指南。60 个精选动作、6 套训练计划、饮食计算器与四平台创作者精选视频，一条路径从零到进阶。">
+<meta property="og:description" content="铁引力：中文循证健身指南。60 个精选动作、8 套训练计划、饮食计算器与四平台创作者精选视频，一条路径从零到进阶。">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://ou-opr.github.io/iron-gravity/assets/img/og.png">
 <meta name="twitter:card" content="summary_large_image">
@@ -19,6 +19,7 @@
 <meta name="apple-mobile-web-app-title" content="铁引力">
 <link rel="stylesheet" href="assets/css/style.css">
 <link rel="stylesheet" href="assets/css/interface.css">
+<link rel="stylesheet" href="assets/css/studio.css">
 <script defer src="assets/js/navigation.js"></script>
 </head>
 <body data-page="home">
@@ -40,32 +41,34 @@
 </div></header>
 
 <section class="hero"><div class="in">
+  <div class="dashboard-title"><div><div class="kick">IRON GRAVITY　/　02</div><h1>训练中心</h1></div><time id="homeDate"></time></div>
   <div class="home-lead">
-  <div class="home-intro">
-  <img src="assets/img/athlete.jpg" class="hero-athlete" alt="" fetchpriority="high">
-  <div class="kick">IRON GRAVITY</div>
-  <h1>把重力<br>变成你的<span class="hl">配重</span></h1>
-  <p class="sub">循证训练指南与个人训练记录</p>
-  <div class="cta">
-    <a class="btn primary" href="plans.html">挑选训练计划 <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></a>
-    <a class="btn" href="exercises.html">探索动作库</a>
-  </div>
-  </div>
-  <section class="week-board" aria-label="我的训练">
-    <div class="board-top"><h2><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 5h18v16H3ZM3 10h18M8 3v4m8-4v4"/></svg>本周训练</h2><span id="homeMonth"></span></div>
-    <div class="board-summary" id="homeSummary"></div>
-    <ol class="board-week" id="homeWeek" aria-label="本周每日有效组"></ol>
-    <div id="homeNext"></div>
-  </section>
+    <section class="home-intro" aria-label="训练入口">
+      <img src="assets/img/athlete.jpg" class="hero-athlete" alt="" fetchpriority="high">
+      <div class="kick">TRAINING SESSION</div>
+      <div id="homeNext"></div>
+    </section>
+    <section class="week-board" aria-label="我的训练">
+      <div class="board-top"><h2>本周进度</h2><span id="homeMonth"></span></div>
+      <div class="board-summary" id="homeSummary"></div>
+      <ol class="board-week" id="homeWeek" aria-label="本周每日有效组"></ol>
+      <div id="weekNote"></div>
+      <a href="log.html#review" class="week-link">查看周复盘 <span>→</span></a>
+    </section>
   </div>
 </div></section>
 
 <main class="wrap" id="main">
+  <section class="sec training-sampler">
+    <div class="head"><h2>经典动作</h2><a href="exercises.html">全部 60 个动作 ↗</a></div>
+    <div id="collection" role="group" aria-label="动作分类"></div>
+    <div id="showcase"></div>
+  </section>
   <section class="sec hubs">
     <div class="head"><h2>训练工具</h2><span class="section-code" aria-hidden="true">TRAINING HUB</span></div>
     <div class="mods">
       <a class="mod" href="exercises.html"><img src="assets/img/weight.jpg" alt=""><span class="mod-index" aria-hidden="true">01</span><h3>动作库</h3><p>60 个动作图解</p><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
-      <a class="mod" href="plans.html"><img src="assets/img/journal.jpg" alt=""><span class="mod-index" aria-hidden="true">02</span><h3>训练计划</h3><p>6 套周期课表</p><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
+      <a class="mod" href="plans.html"><img src="assets/img/journal.jpg" alt=""><span class="mod-index" aria-hidden="true">02</span><h3>训练计划</h3><p>8 套训练课表</p><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
       <a class="mod" href="nutrition.html"><img src="assets/img/nutrition.jpg" alt=""><span class="mod-index" aria-hidden="true">03</span><h3>饮食营养</h3><p>热量与宏量计算</p><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
       <a class="mod" href="log.html"><img src="assets/img/timer.jpg" alt=""><span class="mod-index" aria-hidden="true">04</span><h3>训练日志</h3><p>记录与复盘</p><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
     </div>
@@ -129,6 +132,8 @@
 <script defer src="assets/js/data-plans-b.js"></script>
 <script defer src="assets/js/data-plans-c.js"></script>
 <script defer src="assets/js/data-plans-d.js"></script>
+<script defer src="assets/js/data-plans-e.js"></script>
+<script defer src="assets/js/studio.js"></script>
 <!-- v1.2：首页不再装载 data-videos-*/data-glossary-*（省约 30KB）——
      创作者/视频/术语/FAQ 四个统计数字由构建层烘焙进下方 stat 区，initHome 只在数据在场时才回写 -->
 <script defer src="assets/js/data-evidence.js"></script>

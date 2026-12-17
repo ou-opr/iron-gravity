@@ -1,8 +1,9 @@
 /* npm run build 根据页面、脚本和静态资源生成版本与离线清单。 */
-const VERSION = "v1.6.0";
-const REVISION = "abab77ae8c813f65";
+const VERSION = "v2.1.0";
+const REVISION = "cd3f532023295220";
 const SHELL = [
   "assets/css/interface.css",
+  "assets/css/studio.css",
   "assets/css/style.css",
   "assets/img/athlete.jpg",
   "assets/img/favicon.svg",
@@ -32,6 +33,7 @@ const SHELL = [
   "assets/js/data-plans-b.js",
   "assets/js/data-plans-c.js",
   "assets/js/data-plans-d.js",
+  "assets/js/data-plans-e.js",
   "assets/js/data-portions.js",
   "assets/js/data-videos-a.js",
   "assets/js/data-videos-b.js",
@@ -41,7 +43,10 @@ const SHELL = [
   "assets/js/ex-art-atlas.js",
   "assets/js/ex-art-placard.js",
   "assets/js/ex-art.js",
+  "assets/js/log-tools.js",
   "assets/js/navigation.js",
+  "assets/js/recovery.js",
+  "assets/js/studio.js",
   "assets/manifest.json",
   "detail.html",
   "evidence.html",

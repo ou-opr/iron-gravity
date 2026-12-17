@@ -1,0 +1,23 @@
+.app-tools{display:flex;gap:4px;order:3;align-items:center}
+.app-tools button{flex:1;min-height:34px;min-width:32px;color:var(--txt);font-weight:bold;border-radius:8px;background:var(--card2);border:1px solid var(--line)}
+.app-tools button:hover{border-color:var(--acc)}
+.app-tools button:disabled{opacity:.45;cursor:default}
+.app-info p{color:var(--mut);font-size:14px;margin:12px 0}
+.app-info p:first-of-type{color:var(--acc);font-weight:bold}
+.app-info pre{max-height:30vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
+#appStatus{position:fixed;bottom:80px;left:50%;z-index:200;transform:translateX(-50%);background:var(--card);color:var(--txt);border:1px solid var(--line);box-shadow:var(--shadow);padding:14px 22px;border-radius:12px;font-size:14px}
+@media(min-width:1051px){.topbar .in{gap:13px;padding-block:18px 14px}.topbar .nav{gap:3px}.topbar .themebtn.btn{order:4}}
+@media(max-width:1050px){.app-tools button{padding-inline:8px;white-space:nowrap}}
+@media(max-width:470px){.app-tools button:nth-child(-n+2){display:none}}
+@media(min-width:1051px){
+  .topbar .open-search:after{content:"搜索　Ctrl K";white-space:nowrap}
+  .topbar .in{gap:12px;padding-block:15px 10px}
+  .topbar .nav{gap:2px}
+  .topbar .nav a,.topbar .nav a.on,body.light .topbar .nav a.on,.topbar .nav a[href="log.html"]{min-height:40px;padding-block:8px}
+  .topbar .nav a[href="videos.html"]{margin-top:14px}
+  .topbar .nav a[href="videos.html"]:before{top:-8px}
+  .topbar .logo{margin-bottom:6px}
+  .topbar .themebtn.btn{height:36px}
+  .topbar .nav:before{padding-block:2px}
+}
+@media print{.app-tools,.app-info,#appStatus{display:none}}

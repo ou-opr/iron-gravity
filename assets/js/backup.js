@@ -18,14 +18,16 @@
     return new Set(ids).size === ids.length;
   };
   const set = x => record(x) && optional(number)(x.w) && optional(number)(x.r)
-    && optional(v => typeof v === "boolean")(x.done) && (x.w != null || x.r != null || x.done === true);
+    && optional(v => Number.isSafeInteger(v) && v >= 0)(x.sec) && !(x.sec > 0 && x.r > 0)
+    && optional(v => typeof v === "boolean")(x.copied)
+    && optional(v => typeof v === "boolean")(x.done) && (x.w != null || x.r != null || x.sec != null || x.done === true);
   const entries = list(e => record(e) && id(e.ex) && optional(text)(e.name) && list(set)(e.sets));
   const session = s => record(s) && optional(key)(s.id) && date(s.date) && entries(s.entries)
     && optional(text)(s.plan) && optional(text)(s.planName) && optional(text)(s.day) && optional(text)(s.note);
   const day = d => record(d) && text(d.day) && text(d.label)
     && list(it => record(it) && id(it.ex) && text(it.sets))(d.items);
   const custom = p => record(p) && id(p.id) && text(p.name) && list(day)(p.schedule)
-    && optional(list(text))(p.progress) && optional(list(text))(p.notes);
+    && optional(id)(p.sourcePlan) && optional(list(text))(p.progress) && optional(list(text))(p.notes);
   const body = b => record(b) && optional(key)(b.id) && date(b.d)
     && [b.w, b.waist, b.bf].every(optional(number));
   const target = t => record(t) && number(t.weight) && [t.age, t.height].every(optional(number))
@@ -45,17 +47,34 @@
     activePlan: ["常用计划", x => x === "" || id(x)],
     draft: ["未保存草稿", optional(draft)]
   };
-  function prepare(data) {
+  function inspect(data) {
     if (!record(data) || (data.app != null && data.app !== "iron-gravity")) throw new Error("无法识别备份来源");
     const names = Object.keys(fields).filter(name => Object.hasOwn(data, name));
     if (!names.length) throw new Error("缺少可导入的数据");
-    const summary = names.map(name => {
+    return names.map(name => {
       const value = data[name], [label, valid] = fields[name];
-      if (!valid(value)) throw new Error(label + "格式有误");
       const n = Array.isArray(value) ? value.length : value ? 1 : 0;
-      return label + (n ? " " + n + " 项" : "（清空）");
+      return {name, label, valid:valid(value), count:n};
     });
-    return { names, summary: summary.join("、") };
+  }
+
+  function prepare(data) {
+    const rows = inspect(data);
+    const summary = rows.map(({label, valid, count}) => {
+      if (!valid) throw new Error(label + "格式有误");
+      return label + (count ? " " + count + " 项" : "（清空）");
+    });
+    return { names:rows.map(row => row.name), summary:summary.join("、") };
+  }
+
+  // 仅显式选择的合法类别进入写入阶段。忽略文件中的其他字段。
+  function select(data, names) {
+    const selected = {};
+    for (const row of inspect(data)) {
+      if (names.includes(row.name)) selected[row.name] = data[row.name];
+    }
+    prepare(selected);
+    return selected;
   }
 
   // localStorage 无多键事务。先释放缩小的项，失败时按相反顺序复原已写入的原文。
@@ -87,7 +106,7 @@
     for (let i = 0; i < raw.length; i++) hash = Math.imul(hash ^ raw.charCodeAt(i), 16777619);
     return raw.length + "-" + (hash >>> 0).toString(16);
   }
-  const api = { prepare, commit, signature };
+  const api = { inspect, select, prepare, commit, signature };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.IG_BACKUP = api;
 })(typeof window !== "undefined" ? window : null);
